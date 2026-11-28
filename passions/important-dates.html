@@ -23,6 +23,15 @@ h1{font-size:22px;margin:6px 0 2px;letter-spacing:.2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
 .card h2{font-size:15px;margin:0 0 10px}
 
+/* collapsible cards */
+details.card>summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:'▾';color:var(--muted);transition:transform .15s}
+details.card:not([open])>summary::after{transform:rotate(-90deg)}
+details.card[open]>summary{margin-bottom:12px}
+details.card>summary:focus-visible{outline:2px solid var(--mint);outline-offset:4px;border-radius:6px}
+@media(prefers-reduced-motion:reduce){details.card>summary::after{transition:none}}
+
 /* summary */
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
@@ -112,8 +121,8 @@ input[type=file]{display:none}
 
   <div class="card" id="summary"></div>
 
-  <div class="card" id="formCard">
-    <h2 id="formTitle">Add a date</h2>
+  <details class="card" id="formCard">
+    <summary><span id="formTitle">Add a date</span></summary>
     <div class="form">
       <div>
         <label class="f" for="fDate">Date</label>
@@ -133,7 +142,7 @@ input[type=file]{display:none}
       <button class="primary" id="btnSave" data-action="save">Add</button>
       <button id="btnCancel" data-action="cancel" hidden>Cancel edit</button>
     </div>
-  </div>
+  </details>
 
   <div class="card">
     <div class="nav">
@@ -149,15 +158,20 @@ input[type=file]{display:none}
   </div>
 
   <div class="card">
+    <h2 id="todayTitle"></h2>
+    <ul class="list" id="todayList"></ul>
+  </div>
+
+  <details class="card" id="listCard" open>
+    <summary><span id="listTitle"></span></summary>
     <div class="lh">
-      <h2 id="listTitle"></h2>
       <div class="seg">
         <button data-action="mode" data-mode="month" id="mMonth">This month</button>
         <button data-action="mode" data-mode="all" id="mAll">All dates</button>
       </div>
     </div>
     <ul class="list" id="list"></ul>
-  </div>
+  </details>
 
   <div class="card">
     <h2>Backup &amp; share</h2>
@@ -376,6 +390,15 @@ function renderList(){
   }else{
     $('list').innerHTML=rows.map(e=>rowHtml(e,mode==='all')).join('');
   }
+  renderToday();
+}
+
+function renderToday(){
+  const rows=eventsIn(today.y,today.m).filter(e=>e.day===today.d);
+  $('todayTitle').textContent='Today · '+fmt(today.d,today.m,today.y);
+  $('todayList').innerHTML=rows.length
+    ?rows.map(e=>rowHtml(e,true)).join('')
+    :'<li class="empty">No birthdays or anniversaries today.</li>';
 }
 
 function render(){renderSummary();renderCalendar();renderList();}
@@ -421,6 +444,7 @@ function startEdit(id){
   const it=state.items.find(x=>x.id===id);
   if(!it)return;
   editId=id;
+  $('formCard').open=true;
   $('fDate').value=it.date;$('fName').value=it.name;$('fType').value=it.type;
   $('btnSave').textContent='Save changes';
   $('btnCancel').hidden=false;
@@ -652,6 +676,7 @@ $('fType').innerHTML=Object.keys(TYPES).map(k=>'<option value="'+k+'">'+TYPES[k]
 $('dow').innerHTML=DOW.map(d=>'<div>'+d+'</div>').join('');
 $('legend').innerHTML=Object.keys(TYPES).map(k=>'<span><i style="--c:'+TYPES[k].color+'"></i>'+TYPES[k].label+'</span>').join('');
 load();
+$('formCard').open=state.items.length===0;
 render();
 })();
 </script>
