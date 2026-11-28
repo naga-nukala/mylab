@@ -133,9 +133,15 @@
 
   .empty{text-align:center; color:var(--muted); font-size:0.85rem; padding:30px 0;}
 
-  .recent-head{display:flex; justify-content:space-between; align-items:center; gap:8px;}
-  .recent-head h2{margin:0;}
-  .recent-head .btn{padding:6px 9px; font-size:0.72rem;}
+  .recent-headrow{display:flex; align-items:flex-start; justify-content:space-between; gap:12px;}
+  .recent-panel{flex:1; min-width:0;}
+  .recent-head{display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--mint); font-size:0.95rem; font-weight:700;}
+  .recent-head::marker{color:var(--mint);}
+  .recent-refresh{margin-top:12px;}
+  .recent-link{color:var(--mint); font-size:0.8rem; white-space:nowrap; padding-top:2px;}
+  .recent-filter-label{font-size:0.72rem; color:var(--muted); margin:12px 0 5px;}
+  .recent-filter{border:1px solid var(--border); background:var(--card2); color:var(--text); border-radius:20px; padding:6px 12px; font-size:0.78rem; cursor:pointer; font-family:inherit;}
+  .recent-filter.active{background:var(--mint); color:#0f1412; border-color:var(--mint); font-weight:600;}
   .recent-day{padding:10px 0; border-bottom:1px solid var(--border);}
   .recent-day:last-child{border-bottom:0; padding-bottom:0;}
   .recent-date{font-size:0.8rem; color:var(--mint); font-weight:600; margin-bottom:5px;}
@@ -192,11 +198,21 @@
 </div>
 
 <div class="card">
-  <div class="recent-head">
-    <h2>Last 14 days from Time Zone</h2>
-    <button class="btn btn-ghost" id="refreshRecent">Refresh</button>
+  <div class="recent-headrow">
+    <details class="recent-panel">
+      <summary class="recent-head">Last 14 days</summary>
+      <button class="btn btn-ghost recent-refresh" id="refreshRecent">Refresh</button>
+      <div class="recent-filter-label">Filter by</div>
+      <div class="chip-row" id="recentFilters" role="group" aria-label="Filter recent entries">
+        <button class="recent-filter active" type="button" data-filter="All" aria-pressed="true">All</button>
+        <button class="recent-filter" type="button" data-filter="Food" aria-pressed="false">Food</button>
+        <button class="recent-filter" type="button" data-filter="Water" aria-pressed="false">Water</button>
+        <button class="recent-filter" type="button" data-filter="Sleep" aria-pressed="false">Sleep</button>
+      </div>
+      <div class="recent-empty" id="recentTimeZone">Loading saved entries…</div>
+    </details>
+    <a class="recent-link" href="time-zone.html">Time Zone</a>
   </div>
-  <div class="recent-empty" id="recentTimeZone">Loading saved entries…</div>
 </div>
 
 <div id="entriesList"></div>
@@ -209,6 +225,7 @@ const TIME_ZONE_STORAGE_KEY = 'tz_v1';
 let state = load();
 let editingId = null;
 let selectedTriggers = {}; // { "Food": "toast and coffee", ... }
+let recentTimeZoneFilter = 'All';
 
 const TRIGGER_PLACEHOLDERS = {
   Food: 'What did you eat/drink?',
@@ -296,6 +313,7 @@ function renderRecentTimeZone(){
     const names = [...new Set([...reviewNames, ...Object.keys(review)])];
     const values = [];
     categories.forEach(category=>{
+      if(recentTimeZoneFilter !== 'All' && recentTimeZoneFilter !== category.name) return;
       names.forEach(name=>{
         if(!category.matches.test(name)) return;
         const value = String(review[name] == null ? '' : review[name]).trim();
@@ -315,6 +333,18 @@ function renderRecentTimeZone(){
     `).join('')
     : 'No meal, water, or sleep review values saved in Time Zone for the last 14 days.';
 }
+
+document.getElementById('recentFilters').addEventListener('click', event=>{
+  const button = event.target.closest('[data-filter]');
+  if(!button) return;
+  recentTimeZoneFilter = button.dataset.filter;
+  document.querySelectorAll('#recentFilters [data-filter]').forEach(filter=>{
+    const active = filter.dataset.filter === recentTimeZoneFilter;
+    filter.classList.toggle('active', active);
+    filter.setAttribute('aria-pressed', String(active));
+  });
+  renderRecentTimeZone();
+});
 
 // ---- Triggers chip selection ----
 document.getElementById('triggerChips').addEventListener('click', (e)=>{
