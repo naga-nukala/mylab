@@ -167,7 +167,7 @@ input[type=file]{display:none}
       <button data-action="import">Upload JSON / .md</button>
       <input type="file" id="fileIn" accept=".json,.md,.markdown,application/json,text/markdown,text/plain">
     </div>
-    <div class="hint">Upload takes a JSON or .md file downloaded from here. It adds new entries and skips ones you already have. The .md keeps wished ticks for its export year only.</div>
+    <div class="hint">Upload takes JSON, a .md downloaded from here, or a .md with birthdays: / month: / name + day lists. It adds new entries and skips ones you already have. The .md keeps wished ticks for its export year only.</div>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -192,7 +192,8 @@ const pad=n=>String(n).padStart(2,'0');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isLeap=y=>(y%4===0&&y%100!==0)||y%400===0;
 const dim=(y,m)=>new Date(y,m,0).getDate(); // m is 1-12
-const fmt=(d,m,y)=>pad(d)+'th '+MON[m-1]+' '+y;
+const ordSfx=d=>(d%100>=11&&d%100<=13)?'th':({1:'st',2:'nd',3:'rd'}[d%10]||'th');
+const fmt=(d,m,y)=>pad(d)+ordSfx(d)+' '+MON[m-1]+' '+y;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- state ---------- */
@@ -480,7 +481,7 @@ function exportMd(){
   md+='| Date | Name | Type | Year | In '+Y+' | Wished '+Y+' |\n|---|---|---|---|---|---|\n';
   sorted.forEach(it=>{
     const p=parseDate(it.date);
-    md+='| '+pad(occDay(it,Y))+'th '+MON[p.m-1]+' | '+it.name.replace(/\|/g,'\\|')+' | '+TYPES[it.type].label+' | '+(p.y||'')+' | '+ageText(it,Y)+' | '+(isWished(it,Y)?'[x]':'[ ]')+' |\n';
+    md+='| '+pad(occDay(it,Y))+ordSfx(occDay(it,Y))+' '+MON[p.m-1]+' | '+it.name.replace(/\|/g,'\\|')+' | '+TYPES[it.type].label+' | '+(p.y||'')+' | '+ageText(it,Y)+' | '+(isWished(it,Y)?'[x]':'[ ]')+' |\n';
   });
   download('important-dates-'+stamp()+'.md',md,'text/markdown');
   toast('.md downloaded');
@@ -494,10 +495,53 @@ function importJson(text){
   addItems(arr);
 }
 
+// Reads YAML like: birthdays: / january: / - name: "x" / day: 1 (optional year: 1990)
+function parseYamlDates(text){
+  const arr=[];
+  let type='bday',mon=0,cur=null;
+  const flush=()=>{
+    if(cur&&cur.name&&cur.day&&mon){
+      arr.push({date:pad(+cur.day)+'-'+pad(mon)+(/^\d{4}$/.test(cur.year||'')?'-'+cur.year:''),name:cur.name,type:cur.type||type,wished:{}});
+    }
+    cur=null;
+  };
+  text.split(/\r?\n/).forEach(raw=>{
+    const line=raw.replace(/\s+#.*$/,'');
+    let t=line.trim();
+    if(!t||t==='---')return;
+    const dash=t.startsWith('- ');
+    if(dash){flush();cur={};t=t.slice(2).trim();}
+    const m=/^([A-Za-z_ ]+):\s*(.*)$/.exec(t);
+    if(!m)return;
+    const k=m[1].trim().toLowerCase();
+    const v=m[2].trim().replace(/^["']|["']$/g,'');
+    if(!dash&&v===''){
+      flush();
+      const mi=MONFULL.findIndex(x=>x.toLowerCase()===k||x.slice(0,3).toLowerCase()===k);
+      if(mi>=0){mon=mi+1;return;}
+      mon=0;
+      type=/birth/.test(k)?'bday':/marri|wed|spouse/.test(k)?'wed':/compan|work|job|office/.test(k)?'work':'imp';
+      return;
+    }
+    if(!cur)return;
+    if(k==='name')cur.name=v;
+    else if(k==='day')cur.day=v;
+    else if(k==='year')cur.year=v;
+    else if(k==='type'&&TYPES[v])cur.type=v;
+  });
+  flush();
+  return arr;
+}
+
 function importMd(text){
   const split=l=>l.trim().replace(/\\\|/g,'\u0001').replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim().replace(/\u0001/g,'|'));
   const lines=text.split(/\r?\n/).filter(l=>l.trim().startsWith('|'));
-  if(lines.length<3){toast('No table of dates found in this .md');return;}
+  if(lines.length<3){
+    const y=parseYamlDates(text);
+    if(!y.length){toast('No dates found in this .md');return;}
+    addItems(y);
+    return;
+  }
   const wm=split(lines[0]).map(h=>/^wished\s+(\d{4})$/i.exec(h)).find(Boolean);
   const wy=wm?wm[1]:null;
   const byLabel={};
