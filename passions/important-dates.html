@@ -164,10 +164,10 @@ input[type=file]{display:none}
     <div class="tools">
       <button data-action="export-json">Download JSON</button>
       <button data-action="export-md">Download .md</button>
-      <button data-action="import">Upload JSON</button>
-      <input type="file" id="fileIn" accept=".json,application/json">
+      <button data-action="import">Upload JSON / .md</button>
+      <input type="file" id="fileIn" accept=".json,.md,.markdown,application/json,text/markdown,text/plain">
     </div>
-    <div class="hint">Upload adds new entries and skips ones you already have.</div>
+    <div class="hint">Upload takes a JSON or .md file downloaded from here. It adds new entries and skips ones you already have. The .md keeps wished ticks for its export year only.</div>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -491,6 +491,34 @@ function importJson(text){
   try{data=JSON.parse(text);}catch(e){toast('That file is not valid JSON');return;}
   const arr=Array.isArray(data)?data:(data&&Array.isArray(data.items)?data.items:null);
   if(!arr){toast('No dates found in this file');return;}
+  addItems(arr);
+}
+
+function importMd(text){
+  const split=l=>l.trim().replace(/\\\|/g,'\u0001').replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim().replace(/\u0001/g,'|'));
+  const lines=text.split(/\r?\n/).filter(l=>l.trim().startsWith('|'));
+  if(lines.length<3){toast('No table of dates found in this .md');return;}
+  const wm=split(lines[0]).map(h=>/^wished\s+(\d{4})$/i.exec(h)).find(Boolean);
+  const wy=wm?wm[1]:null;
+  const byLabel={};
+  Object.keys(TYPES).forEach(k=>{byLabel[TYPES[k].label.toLowerCase()]=k;});
+  const arr=[];
+  lines.slice(2).forEach(l=>{
+    const c=split(l);
+    if(c.length<4)return;
+    const dm=/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3})/.exec(c[0]);
+    const mi=dm?MON.findIndex(x=>x.toLowerCase()===dm[2].toLowerCase()):-1;
+    if(mi<0)return;
+    const yr=/^\d{4}$/.test(c[3])?c[3]:'';
+    const w={};
+    if(wy&&c[5]&&/\[x\]/i.test(c[5]))w[wy]=true;
+    arr.push({date:pad(+dm[1])+'-'+pad(mi+1)+(yr?'-'+yr:''),name:c[1],type:byLabel[(c[2]||'').toLowerCase()]||'imp',wished:w});
+  });
+  if(!arr.length){toast('No dates found in this .md');return;}
+  addItems(arr);
+}
+
+function addItems(arr){
   let added=0,skipped=0;
   arr.forEach(r=>{
     if(!r||typeof r.name!=='string'){skipped++;return;}
@@ -555,7 +583,10 @@ $('fileIn').addEventListener('change',e=>{
   const f=e.target.files&&e.target.files[0];
   if(!f)return;
   const r=new FileReader();
-  r.onload=()=>importJson(String(r.result));
+  r.onload=()=>{
+    const t=String(r.result);
+    if(/\.(md|markdown)$/i.test(f.name)||!/^\s*[\[{]/.test(t))importMd(t);else importJson(t);
+  };
   r.onerror=()=>toast('Could not read the file');
   r.readAsText(f);
   e.target.value='';
