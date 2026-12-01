@@ -71,12 +71,13 @@ button.sm{padding:6px 10px;font-size:12px}
 .bar.best em{color:var(--mint);font-weight:700}
 .badge{font-size:10px;background:var(--mint);color:#0f1115;border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:700}
 .empty{color:var(--mut);font-size:13px;text-align:center;padding:10px}
-.sg{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
-.sg:last-child{margin-bottom:0}
-.sg-card{font-weight:600;font-size:14px;word-break:break-word}
-.sg-m{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.sg-m span{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 8px;color:var(--mut)}
-.sg-r{font-size:18px;font-weight:700;color:var(--mint);white-space:nowrap}
+.sug{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;line-height:1.7}
+.sug div b{color:var(--mint);font-weight:600}
+.sug .sh{color:var(--mut);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+.item-head.tog{cursor:pointer;margin-bottom:0;-webkit-tap-highlight-color:transparent}
+.item.open .item-head.tog{margin-bottom:10px}
+.chev{color:var(--mut);transition:transform .15s;font-size:12px;margin-left:8px}
+.item.open .chev{transform:rotate(90deg)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:var(--card2);border:1px solid var(--mint);color:var(--txt);padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:90%}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -93,11 +94,7 @@ button.sm{padding:6px 10px;font-size:12px}
     <div class="stat"><b id="sMax">–</b><span>Highest cashback</span></div>
   </div>
   <div class="top" id="sTop"></div>
-</div>
-
-<div class="card">
-  <h2>Suggestions</h2>
-  <div id="suggest"></div>
+  <div class="sug" id="suggest"></div>
 </div>
 
 <div class="card" id="formCard">
@@ -139,6 +136,7 @@ button.sm{padding:6px 10px;font-size:12px}
   var KEY='cashback_cards_v1';
   var S=load();
   var draft={editId:null,name:'',rates:{}};
+  var open={};
   var armedKey=null,armedTimer=null,toastTimer=null;
 
   function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
@@ -225,16 +223,19 @@ button.sm{padding:6px 10px;font-size:12px}
     if(!S.cards.length){$('cards').innerHTML='<div class="empty">No cards saved yet.</div>';return}
     var h='';
     S.cards.forEach(function(c){
-      var tags='';
-      S.merchants.forEach(function(m){
-        var r=c.rates[m.id];
-        tags+='<span class="tag'+(typeof r==='number'?'':' none')+'">'+esc(m.name)+' <b>'+(typeof r==='number'?fmt(r):'–')+'</b></span>';
-      });
-      h+='<div class="item'+(draft.editId===c.id?' editing':'')+'">'+
-        '<div class="item-head"><b>'+esc(c.name)+'</b><div class="actions">'+
-        '<button class="sm" data-act="edit" data-id="'+c.id+'">Edit</button>'+
-        '<button class="sm danger" data-act="del-card" data-id="'+c.id+'">Delete</button>'+
-        '</div></div><div class="tags">'+tags+'</div></div>';
+      var isOpen=!!open[c.id],body='';
+      if(isOpen){
+        var tags='';
+        S.merchants.forEach(function(m){
+          var r=c.rates[m.id];
+          tags+='<span class="tag'+(typeof r==='number'?'':' none')+'">'+esc(m.name)+' <b>'+(typeof r==='number'?fmt(r):'–')+'</b></span>';
+        });
+        body='<div class="tags">'+tags+'</div><div class="actions" style="margin-top:10px">'+
+          '<button class="sm" data-act="edit" data-id="'+c.id+'">Edit</button>'+
+          '<button class="sm danger" data-act="del-card" data-id="'+c.id+'">Delete</button></div>';
+      }
+      h+='<div class="item'+(isOpen?' open':'')+(draft.editId===c.id?' editing':'')+'">'+
+        '<div class="item-head tog" data-act="toggle" data-id="'+c.id+'"><b>'+esc(c.name)+'</b><span class="chev">▶</span></div>'+body+'</div>';
     });
     $('cards').innerHTML=h;
   }
@@ -265,8 +266,7 @@ button.sm{padding:6px 10px;font-size:12px}
   }
 
   function renderSuggest(){
-    var el=$('suggest');
-    var groups={},order=[];
+    var h='';
     S.merchants.forEach(function(m){
       var max=-1,names=[];
       S.cards.forEach(function(c){
@@ -275,19 +275,9 @@ button.sm{padding:6px 10px;font-size:12px}
         if(r>max){max=r;names=[c.name]}else if(r===max){names.push(c.name)}
       });
       if(max<=0)return;
-      var key=names.slice().sort().join('|')+'@'+max;
-      if(!groups[key]){groups[key]={names:names,r:max,ms:[]};order.push(key)}
-      groups[key].ms.push(m.name);
+      h+='<div>'+esc(m.name)+': <b>'+names.map(esc).join(' / ')+'</b> ('+fmt(max)+')</div>';
     });
-    if(!order.length){el.innerHTML='<div class="empty">Add cards with cashback rates to get suggestions.</div>';return}
-    order.sort(function(a,b){return groups[b].r-groups[a].r});
-    var h='';
-    order.forEach(function(k){
-      var g=groups[k];
-      h+='<div class="sg"><div><div class="sg-card">'+g.names.map(esc).join(' / ')+'</div><div class="sg-m">'+
-        g.ms.map(function(n){return '<span>'+esc(n)+'</span>'}).join('')+'</div></div><div class="sg-r">'+fmt(g.r)+'</div></div>';
-    });
-    el.innerHTML=h;
+    $('suggest').innerHTML=h?'<div class="sh">Suggestions</div>'+h:'';
   }
 
   function renderAll(){renderSummary();renderSuggest();renderChips();renderCards();renderCompare()}
@@ -360,6 +350,7 @@ button.sm{padding:6px 10px;font-size:12px}
     else if(act==='del-merchant'){if(tapTwice('m'+id,b,'Tap again to remove merchant'))delMerchant(id)}
     else if(act==='save'){saveCard()}
     else if(act==='cancel'){resetDraft();renderForm();renderCards()}
+    else if(act==='toggle'){open[id]=!open[id];renderCards()}
     else if(act==='edit'){editCard(id)}
     else if(act==='del-card'){if(tapTwice('c'+id,b))delCard(id)}
   });
