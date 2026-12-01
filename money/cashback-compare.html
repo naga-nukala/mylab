@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Cashback Compare · Little Lab</title>
+<style>
+:root{
+  --bg:#0f1115;--card:#171a20;--card2:#1e222a;--line:#2a2f39;
+  --txt:#e8eaed;--mut:#8b93a1;--mint:#a7e8c5;--coral:#ff8c70;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:16px;max-width:720px;margin:0 auto 60px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--mut);font-size:13px;margin:0 0 16px}
+.back{color:var(--mint);text-decoration:none;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--card2);border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;color:var(--mint)}
+.stat span{font-size:11px;color:var(--mut)}
+.top{margin-top:10px;font-size:13px;color:var(--mut);text-align:center}
+.top b{color:var(--mint)}
+input[type=text],input[type=number]{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;outline:none;font-family:inherit}
+input:focus{border-color:var(--mint)}
+label{display:block;font-size:12px;color:var(--mut);margin:0 0 4px}
+button{font-family:inherit;font-size:14px;border:1px solid var(--line);background:var(--card2);color:var(--txt);border-radius:10px;padding:10px 14px;cursor:pointer}
+button.primary{background:var(--mint);color:#0f1115;border-color:var(--mint);font-weight:600}
+button.danger.armed{background:var(--coral);color:#0f1115;border-color:var(--coral);font-weight:600}
+button.sm{padding:6px 10px;font-size:12px}
+@media (hover:hover) and (pointer:fine){
+  button:hover{border-color:var(--mint)}
+  button.primary:hover{filter:brightness(1.08)}
+  button.danger:hover{border-color:var(--coral)}
+}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 12px;font-size:13px}
+.chip button{border-radius:999px;padding:3px 9px;font-size:12px}
+.hint{font-size:12px;color:var(--mut);margin-top:8px}
+.rates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+@media (max-width:420px){.rates{grid-template-columns:1fr}}
+.pct{position:relative}
+.pct input{padding-right:30px}
+.pct::after{content:"%";position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.pct.has-label::after{top:calc(50% + 10px)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.item{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.item.editing{border-color:var(--mint)}
+.item-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.item-head b{font-size:15px;word-break:break-word}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 8px;color:var(--mut)}
+.tag b{color:var(--mint);font-weight:600}
+.tag.none b{color:var(--mut)}
+.cmp{margin-bottom:14px}
+.cmp:last-child{margin-bottom:0}
+.cmp-title{font-size:14px;font-weight:600;margin-bottom:6px}
+.bar{position:relative;display:flex;justify-content:space-between;align-items:center;border-radius:8px;padding:7px 10px;margin-bottom:5px;font-size:13px;background:var(--card2);overflow:hidden;gap:8px}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:rgba(167,232,197,.14);z-index:0}
+.bar span,.bar em{position:relative;z-index:1;font-style:normal}
+.bar.best{border:1px solid var(--mint)}
+.bar.best em{color:var(--mint);font-weight:700}
+.badge{font-size:10px;background:var(--mint);color:#0f1115;border-radius:6px;padding:1px 6px;margin-left:6px;font-weight:700}
+.empty{color:var(--mut);font-size:13px;text-align:center;padding:10px}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:var(--card2);border:1px solid var(--mint);color:var(--txt);padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:90%}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<a class="back" href="../index.html">← Little Lab</a>
+<h1>Cashback Compare</h1>
+<p class="sub">Credit card cashback on online shopping. Stored only in this browser.</p>
+
+<div class="card">
+  <div class="summary">
+    <div class="stat"><b id="sCards">0</b><span>Cards</span></div>
+    <div class="stat"><b id="sMerch">0</b><span>Merchants</span></div>
+    <div class="stat"><b id="sMax">–</b><span>Highest cashback</span></div>
+  </div>
+  <div class="top" id="sTop"></div>
+</div>
+
+<div class="card">
+  <h2>Merchants</h2>
+  <div class="row">
+    <input type="text" id="mName" placeholder="Add merchant, e.g. Flipkart" maxlength="40" autocomplete="off">
+    <button class="primary" data-act="add-merchant">Add</button>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="hint">Tap ✕ twice to remove a merchant (its rates are removed too).</div>
+</div>
+
+<div class="card" id="formCard">
+  <h2 id="formTitle">Add card</h2>
+  <label for="cName">Card name</label>
+  <input type="text" id="cName" data-role="name" placeholder="e.g. HDFC Millennia" maxlength="60" autocomplete="off">
+  <div class="rates" id="rates"></div>
+  <div class="actions">
+    <button class="primary" data-act="save" id="saveBtn">Save card</button>
+    <button data-act="cancel" id="cancelBtn" hidden>Cancel edit</button>
+  </div>
+  <div class="hint">Leave a rate blank if the card gives no cashback there.</div>
+</div>
+
+<div class="card">
+  <h2>Your cards</h2>
+  <div id="cards"></div>
+</div>
+
+<div class="card">
+  <h2>Best card per merchant</h2>
+  <div id="compare"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  var KEY='cashback_cards_v1';
+  var S=load();
+  var draft={editId:null,name:'',rates:{}};
+  var armedKey=null,armedTimer=null,toastTimer=null;
+
+  function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function fmt(n){return Number(n).toLocaleString('en-IN',{maximumFractionDigits:2})+'%'}
+  function $(id){return document.getElementById(id)}
+
+  function load(){
+    try{
+      var o=JSON.parse(localStorage.getItem(KEY));
+      if(o&&Array.isArray(o.merchants)&&Array.isArray(o.cards))return o;
+    }catch(e){}
+    return {merchants:[{id:uid(),name:'Amazon'},{id:uid(),name:'Myntra'}],cards:[]};
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save (storage blocked)')}}
+
+  function toast(msg){
+    var t=$('toast');t.textContent=msg;t.classList.add('show');
+    clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},2200);
+  }
+
+  function disarm(){
+    if(armedKey===null)return;
+    armedKey=null;clearTimeout(armedTimer);renderAll();
+  }
+  // returns true when second tap confirms
+  function tapTwice(key,btn,msg){
+    if(armedKey===key){armedKey=null;clearTimeout(armedTimer);return true}
+    disarm();
+    armedKey=key;
+    btn.classList.add('armed');btn.textContent='Sure?';
+    toast(msg||'Tap again to delete');
+    clearTimeout(armedTimer);armedTimer=setTimeout(disarm,3000);
+    return false;
+  }
+
+  function merchantName(id){
+    for(var i=0;i<S.merchants.length;i++)if(S.merchants[i].id===id)return S.merchants[i].name;
+    return '';
+  }
+
+  /* ---------- render ---------- */
+  function renderSummary(){
+    $('sCards').textContent=S.cards.length.toLocaleString('en-IN');
+    $('sMerch').textContent=S.merchants.length.toLocaleString('en-IN');
+    var best=null;
+    S.cards.forEach(function(c){
+      S.merchants.forEach(function(m){
+        var r=c.rates[m.id];
+        if(typeof r==='number'&&(!best||r>best.r))best={r:r,card:c.name,m:m.name};
+      });
+    });
+    $('sMax').textContent=best?fmt(best.r):'–';
+    $('sTop').innerHTML=best?'<b>'+esc(best.card)+'</b> on '+esc(best.m):'Add cards and rates to compare';
+  }
+
+  function renderChips(){
+    var h='';
+    S.merchants.forEach(function(m){
+      h+='<span class="chip">'+esc(m.name)+'<button class="danger" data-act="del-merchant" data-id="'+m.id+'">✕</button></span>';
+    });
+    $('chips').innerHTML=h||'<div class="empty">No merchants yet. Add one above.</div>';
+  }
+
+  function renderRates(){
+    var h='';
+    S.merchants.forEach(function(m){
+      var v=draft.rates[m.id];
+      h+='<div><label>'+esc(m.name)+'</label><div class="pct"><input type="number" inputmode="decimal" min="0" max="100" step="0.01" data-role="rate" data-mid="'+m.id+'" value="'+(v===undefined||v===null?'':v)+'" placeholder="0"></div></div>';
+    });
+    $('rates').innerHTML=h||'<div class="empty" style="grid-column:1/-1">Add a merchant first.</div>';
+  }
+
+  function renderForm(){
+    $('cName').value=draft.name;
+    renderRates();
+    var ed=draft.editId!==null;
+    $('formTitle').textContent=ed?'Edit card':'Add card';
+    $('saveBtn').textContent=ed?'Update card':'Save card';
+    $('cancelBtn').hidden=!ed;
+  }
+
+  function renderCards(){
+    if(!S.cards.length){$('cards').innerHTML='<div class="empty">No cards saved yet.</div>';return}
+    var h='';
+    S.cards.forEach(function(c){
+      var tags='';
+      S.merchants.forEach(function(m){
+        var r=c.rates[m.id];
+        tags+='<span class="tag'+(typeof r==='number'?'':' none')+'">'+esc(m.name)+' <b>'+(typeof r==='number'?fmt(r):'–')+'</b></span>';
+      });
+      h+='<div class="item'+(draft.editId===c.id?' editing':'')+'">'+
+        '<div class="item-head"><b>'+esc(c.name)+'</b><div class="actions">'+
+        '<button class="sm" data-act="edit" data-id="'+c.id+'">Edit</button>'+
+        '<button class="sm danger" data-act="del-card" data-id="'+c.id+'">Delete</button>'+
+        '</div></div><div class="tags">'+tags+'</div></div>';
+    });
+    $('cards').innerHTML=h;
+  }
+
+  function renderCompare(){
+    if(!S.merchants.length||!S.cards.length){$('compare').innerHTML='<div class="empty">Nothing to compare yet.</div>';return}
+    var h='';
+    S.merchants.forEach(function(m){
+      var list=[];
+      S.cards.forEach(function(c){
+        var r=c.rates[m.id];
+        if(typeof r==='number')list.push({name:c.name,r:r});
+      });
+      list.sort(function(a,b){return b.r-a.r});
+      h+='<div class="cmp"><div class="cmp-title">'+esc(m.name)+'</div>';
+      if(!list.length){h+='<div class="empty">No rates yet</div>'}
+      else{
+        var max=list[0].r;
+        list.forEach(function(x){
+          var best=x.r===max&&max>0;
+          var w=max>0?Math.max(2,x.r/max*100):0;
+          h+='<div class="bar'+(best?' best':'')+'"><i style="width:'+w+'%"></i><span>'+esc(x.name)+(best?'<span class="badge">BEST</span>':'')+'</span><em>'+fmt(x.r)+'</em></div>';
+        });
+      }
+      h+='</div>';
+    });
+    $('compare').innerHTML=h;
+  }
+
+  function renderAll(){renderSummary();renderChips();renderCards();renderCompare()}
+
+  /* ---------- actions ---------- */
+  function addMerchant(){
+    var inp=$('mName'),name=inp.value.trim();
+    if(!name){toast('Enter a merchant name');return}
+    var dup=S.merchants.some(function(m){return m.name.toLowerCase()===name.toLowerCase()});
+    if(dup){toast('Merchant already added');return}
+    S.merchants.push({id:uid(),name:name});
+    save();inp.value='';renderAll();renderRates();inp.focus();
+    toast('Merchant added');
+  }
+
+  function delMerchant(id){
+    S.merchants=S.merchants.filter(function(m){return m.id!==id});
+    S.cards.forEach(function(c){delete c.rates[id]});
+    delete draft.rates[id];
+    save();renderAll();renderRates();toast('Merchant removed');
+  }
+
+  function saveCard(){
+    var name=draft.name.trim();
+    if(!name){toast('Enter a card name');$('cName').focus();return}
+    var rates={},bad=false;
+    S.merchants.forEach(function(m){
+      var v=draft.rates[m.id];
+      if(v===undefined||v===null||v==='')return;
+      var n=parseFloat(v);
+      if(isNaN(n)||n<0||n>100){bad=true;return}
+      rates[m.id]=n;
+    });
+    if(bad){toast('Cashback must be between 0 and 100');return}
+    if(draft.editId!==null){
+      for(var i=0;i<S.cards.length;i++){
+        if(S.cards[i].id===draft.editId){S.cards[i].name=name;S.cards[i].rates=rates;break}
+      }
+      toast('Card updated');
+    }else{
+      S.cards.push({id:uid(),name:name,rates:rates});
+      toast('Card saved');
+    }
+    save();resetDraft();renderForm();renderAll();
+  }
+
+  function resetDraft(){draft={editId:null,name:'',rates:{}}}
+
+  function editCard(id){
+    var c=S.cards.filter(function(x){return x.id===id})[0];
+    if(!c)return;
+    draft={editId:c.id,name:c.name,rates:Object.assign({},c.rates)};
+    renderForm();renderCards();
+    $('formCard').scrollIntoView({behavior:'smooth',block:'start'});
+    $('cName').focus();
+  }
+
+  function delCard(id){
+    S.cards=S.cards.filter(function(c){return c.id!==id});
+    if(draft.editId===id){resetDraft();renderForm()}
+    save();renderAll();toast('Card deleted');
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-act]');
+    if(!b)return;
+    var act=b.getAttribute('data-act'),id=b.getAttribute('data-id');
+    if(act==='add-merchant'){addMerchant()}
+    else if(act==='del-merchant'){if(tapTwice('m'+id,b,'Tap again to remove merchant'))delMerchant(id)}
+    else if(act==='save'){saveCard()}
+    else if(act==='cancel'){resetDraft();renderForm();renderCards()}
+    else if(act==='edit'){editCard(id)}
+    else if(act==='del-card'){if(tapTwice('c'+id,b))delCard(id)}
+  });
+
+  document.addEventListener('input',function(e){
+    var t=e.target,role=t.getAttribute&&t.getAttribute('data-role');
+    if(role==='name')draft.name=t.value;
+    else if(role==='rate')draft.rates[t.getAttribute('data-mid')]=t.value;
+  });
+
+  $('mName').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addMerchant()}});
+  $('cName').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveCard()}});
+
+  renderAll();renderForm();
+})();
+</script>
+</body>
+</html>
