@@ -126,7 +126,7 @@
     <div class="row">
       <div class="field">
         <label for="iType">Type</label>
-        <select id="iType"><optgroup label="Clothes"><option>Pant</option><option>Shirt</option><option>T Shirt</option><option>Jacket</option><option>Banian</option><option>Underwear</option><option>Dhoti</option></optgroup><optgroup label="Foot wear"><option>Formal Shoes</option><option>Shoes</option><option>Socks</option><option>Chappals</option><option>Belt</option></optgroup></select>
+        <select id="iType"><optgroup label="Clothes"><option>Pant</option><option>Shorts</option><option>Shirt</option><option>T Shirt</option><option>Jacket</option><option>Banian</option><option>Underwear</option><option>Dhoti</option></optgroup><optgroup label="Foot wear"><option>Formal Shoes</option><option>Shoes</option><option>Socks</option><option>Chappals</option><option>Belt</option></optgroup></select>
       </div>
       <div class="field">
         <label for="iColor">Colour</label>
@@ -178,7 +178,7 @@
 <script>
 const KEY = 'clothes_tracker_v1';
 const CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear'];
-const TYPES = ['Pant','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt'];
+const TYPES = ['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt'];
 const defaultType = () => state.currentCat === 'Foot Wear' ? 'Formal Shoes' : state.currentCat === 'Under Garments' ? 'Banian' : 'Pant';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const $ = id => document.getElementById(id);
