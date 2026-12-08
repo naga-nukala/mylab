@@ -126,7 +126,7 @@
     <div class="row">
       <div class="field">
         <label for="iType">Type</label>
-        <select id="iType"><option>Pant</option><option>Shirt</option><option>T Shirt</option><option>Jacket</option><option>Banian</option><option>Underwear</option></select>
+        <select id="iType"><optgroup label="Clothes"><option>Pant</option><option>Shirt</option><option>T Shirt</option><option>Jacket</option><option>Banian</option><option>Underwear</option><option>Dhoti</option></optgroup><optgroup label="Foot wear"><option>Formal Shoes</option><option>Shoes</option><option>Socks</option><option>Chappals</option><option>Belt</option></optgroup></select>
       </div>
       <div class="field">
         <label for="iColor">Colour</label>
@@ -177,8 +177,9 @@
 
 <script>
 const KEY = 'clothes_tracker_v1';
-const CATS = ['Office','Office Parties','Home / Night Wear','Travel for Big Occasions','Small Occasions','Festivals'];
-const TYPES = ['Pant','Shirt','T Shirt','Jacket','Banian','Underwear'];
+const CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear'];
+const TYPES = ['Pant','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt'];
+const defaultType = () => state.currentCat === 'Foot Wear' ? 'Formal Shoes' : state.currentCat === 'Under Garments' ? 'Banian' : 'Pant';
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const $ = id => document.getElementById(id);
 
@@ -207,6 +208,10 @@ function load(){
   return null;
 }
 let state = load() || { items: [], currentCat: CATS[0], updated: null };
+// migrate saved data from the old tab name
+const RENAMED = { 'Home / Night Wear':'Daily / Night Wear', 'Travel for Big Occasions':'Travel / Big Occasions' };
+state.items.forEach(i => { if(RENAMED[i.category]) i.category = RENAMED[i.category]; });
+if(RENAMED[state.currentCat]) state.currentCat = RENAMED[state.currentCat];
 if(!CATS.includes(state.currentCat)) state.currentCat = CATS[0];
 
 function save(){
@@ -277,7 +282,7 @@ tabsEl.addEventListener('click', e => {
 // ---- Form ----
 function resetForm(){
   editingId = null; pendingPhoto = null; setPhotoPreview(null);
-  $('iType').value = 'Pant'; $('iColor').value=''; $('iBought').value=''; $('iShop').value='';
+  $('iType').value = defaultType(); $('iColor').value=''; $('iBought').value=''; $('iShop').value='';
   $('iLife').value=''; $('iPrice').value=''; $('iBest').checked=false; $('formErr').textContent='';
   $('formSum').textContent = '+ Add item'; $('formBox').open = false;
 }
@@ -464,7 +469,8 @@ function startDrag(card, e){
   ghost.style.top = rect.top + 'px';
   document.body.appendChild(ghost);
   card.classList.add('dragging');
-  drag = { id, card, ghost, offX: e.clientX-rect.left, offY: e.clientY-rect.top, hoverEl: null };
+  drag = { id, card, ghost, offX: e.clientX-rect.left, offY: e.clientY-rect.top, hoverEl: null, x: e.clientX, y: e.clientY };
+  autoScroll();
 }
 function onPointerDown(e){
   const grip = e.target.closest('.grip'); if(!grip) return;
@@ -473,20 +479,34 @@ function onPointerDown(e){
   try{ grip.setPointerCapture(e.pointerId); }catch(_){}
   startDrag(card, e);
 }
-function onPointerMove(e){
+function updateHover(){
   if(!drag) return;
-  drag.ghost.style.left = (e.clientX-drag.offX) + 'px';
-  drag.ghost.style.top = (e.clientY-drag.offY) + 'px';
   drag.ghost.style.display = 'none';
-  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const under = document.elementFromPoint(drag.x, drag.y);
   drag.ghost.style.display = '';
-  // Valid drop zones: another item-card, OR anywhere on an existing pair group (so
-  // dropping between/beside cards inside a group still pairs it, not just a pixel-perfect card hit).
+  // Valid drop zones: another item-card, OR anywhere on an existing pair group.
   let target = under && (under.closest('.item-card') || under.closest('.group'));
   if(target && target.classList.contains('item-card') && target.dataset.id === drag.id) target = null;
   if(drag.hoverEl && drag.hoverEl !== target) drag.hoverEl.classList.remove('drop-hover');
   if(target){ target.classList.add('drop-hover'); drag.hoverEl = target; }
   else drag.hoverEl = null;
+}
+function onPointerMove(e){
+  if(!drag) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  drag.ghost.style.left = (e.clientX-drag.offX) + 'px';
+  drag.ghost.style.top = (e.clientY-drag.offY) + 'px';
+  updateHover();
+}
+// Auto-scroll the page while dragging near the top/bottom edge of the screen
+function autoScroll(){
+  if(!drag) return;
+  const edge = 100, h = window.innerHeight;
+  let dy = 0;
+  if(drag.y < edge) dy = -Math.ceil((edge - drag.y) / edge * 22);
+  else if(drag.y > h - edge) dy = Math.ceil((drag.y - (h - edge)) / edge * 22);
+  if(dy){ window.scrollBy(0, dy); updateHover(); }
+  requestAnimationFrame(autoScroll);
 }
 function onPointerUp(){
   if(!drag) return;
@@ -523,6 +543,7 @@ $('lightbox').addEventListener('click', () => $('lightbox').classList.remove('op
 
 if(state.updated) $('saved').textContent = 'Saved on ' + fmtDate(state.updated);
 renderAll();
+$('iType').value = defaultType();
 </script>
 </body>
 </html>

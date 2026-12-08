@@ -39,7 +39,14 @@
   .stat-line{display:inline-block;font-size:11px;color:var(--mint);background:rgba(167,232,197,.1);border:1px solid rgba(167,232,197,.25);padding:4px 12px;border-radius:20px;}
   .install-btn{display:block;margin:12px auto 0;padding:9px 14px;border:1px solid var(--mint);border-radius:10px;color:var(--mint);font-size:13px;font-weight:700;}
 
-  .search{width:100%;padding:11px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);margin-bottom:14px;}
+  .searchbox{position:relative;margin-bottom:6px;}
+  .searchbox::before{content:'⌕';position:absolute;left:14px;top:50%;transform:translateY(-52%) rotate(-12deg);color:var(--mint);font-size:18px;pointer-events:none;}
+  .search{width:100%;padding:11px 76px 11px 42px;border-radius:12px;border:1px solid var(--line);background:var(--card);}
+  .search:focus{border-color:var(--mint);}
+  .search-clear{position:absolute;right:38px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:7px;color:var(--sub);font-size:16px;}
+  .search-clear:hover{background:var(--line);color:var(--txt);}
+  .search-shortcut{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:1px solid var(--line);border-radius:6px;color:var(--sub);font-size:10px;line-height:20px;min-width:22px;text-align:center;pointer-events:none;}
+  .search-meta{min-height:18px;margin:0 2px 8px;color:var(--sub);font-size:11px;}
 
   /* tabs */
   .tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin;}
@@ -153,7 +160,12 @@
     <button class="install-btn" id="installBtn" type="button" hidden>Install My Lab</button>
   </header>
 
-  <input class="search" id="search" type="search" placeholder="Search all tools" aria-label="Search all tools" autocomplete="off">
+  <div class="searchbox">
+    <input class="search" id="search" type="search" placeholder="Quick search all tools" aria-label="Quick search all tools" autocomplete="off" spellcheck="false">
+    <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" title="Clear search" hidden>×</button>
+    <span class="search-shortcut" aria-hidden="true">/</span>
+  </div>
+  <p class="search-meta" id="searchMeta" aria-live="polite"></p>
 
   <div class="tabs" id="tabs" role="tablist"></div>
 
@@ -644,7 +656,7 @@ function renderRows(){
   if(ql){
     items = [];
     CATS.forEach(f => pages(f).forEach(p => {
-      if((p.name + ' ' + p.file).toLowerCase().includes(ql)) items.push({ p, folder: f });
+      if((p.name + ' ' + p.file + ' ' + gName(pageGroup(p, f))).toLowerCase().includes(ql)) items.push({ p, folder: f });
     }));
   } else {
     items = pagesIn(active);
@@ -658,6 +670,8 @@ function renderRows(){
       <button class="ib del" type="button" data-act="del" title="Delete" aria-label="Delete ${esc(p.name)}">✕</button>
     </li>`).join('')
     : `<li class="row empty">${ql ? 'No tools match your search' : 'Nothing here yet. Use "Choose pages" below.'}</li>`;
+  $('searchClear').hidden = !q;
+  $('searchMeta').textContent = ql ? items.length + (items.length === 1 ? ' tool found' : ' tools found') : '';
 }
 function renderPanel(){
   $('panel').classList.toggle('searching', !!q.trim());
@@ -930,13 +944,34 @@ document.addEventListener('input', e => {
     if(lab) lab.textContent = v || gName(active);
   }
 });
+$('searchClear').addEventListener('click', () => {
+  q = '';
+  $('search').value = '';
+  renderTabs();
+  renderPanel();
+  $('search').focus();
+});
 document.addEventListener('focusout', e => {
   if(e.target.id === 'catName' && !e.target.value.trim() && active) e.target.value = gName(active);
 });
 document.addEventListener('keydown', e => {
+  const typing = e.target.matches('input, textarea, select, [contenteditable="true"]');
+  if(!typing && (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))){
+    e.preventDefault();
+    $('search').focus();
+    return;
+  }
   if(e.key === 'Escape' && !$('chooser').hidden){ closeChooser(); return; }
+  if(e.key === 'Escape' && document.activeElement === $('search')){
+    if(q){ q = ''; $('search').value = ''; renderTabs(); renderPanel(); }
+    $('search').blur();
+    return;
+  }
   if(e.key !== 'Enter') return;
-  if(e.target.id === 'ncName') createGroup();
+  if(e.target.id === 'search'){
+    const firstLink = $('rows').querySelector('a[data-app-page]');
+    if(firstLink){ e.preventDefault(); openPageTab(firstLink.href, firstLink.dataset.appPage || firstLink.textContent.trim()); }
+  } else if(e.target.id === 'ncName') createGroup();
   else if(e.target.id === 'fFile' || e.target.id === 'fName') document.querySelector('[data-act="save"]').click();
 });
 
