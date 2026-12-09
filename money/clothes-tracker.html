@@ -50,6 +50,8 @@
   .list-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:16px 2px 8px;}
   .list-head small{display:block;font-size:10px;color:var(--sub);font-weight:400;margin-top:1px;}
 
+  .expired-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;border:1px solid var(--bad);margin-top:12px;}
+  .expired-bar button{padding:7px 10px;border-radius:8px;border:none;background:var(--bad);color:#fff;font-size:12px;font-weight:700;}
   .empty{color:var(--sub);font-size:12px;padding:10px 2px;}
 
   .group{border:1px solid var(--coral);border-radius:12px;padding:8px;margin-bottom:8px;background:#1e293b;}
@@ -89,6 +91,25 @@
   ul#shopList li{border-bottom:1px solid #334155;padding:4px 0;}
   ul#shopList li:last-child{border-bottom:none;}
 
+  details.coll summary{font-weight:700;font-size:14px;cursor:pointer;}
+  details.coll[open] > summary{margin-bottom:10px;}
+  .userbar .row{align-items:center;margin-bottom:8px;}
+  .urow{display:flex;gap:6px;margin-bottom:6px;}
+  .urow input{flex:1;}
+  .urow select{width:auto;padding:8px 6px;font-size:12px;}
+  .urow button,.addu{padding:8px 12px;border-radius:8px;border:1px solid #475569;background:transparent;color:var(--txt);font-size:12px;}
+  .urow button.confirming{background:var(--bad);border-color:var(--bad);color:#fff;}
+  .tbl{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:11px;}
+  th,td{padding:6px 5px;text-align:right;border-bottom:1px solid #334155;white-space:nowrap;}
+  th:first-child,td:first-child{text-align:left;}
+  th{color:var(--sub);font-weight:400;}
+  tr.me td{color:var(--acc);font-weight:700;}
+  tr.tot td{font-weight:700;color:var(--coral);border-bottom:none;}
+  .yr{margin-bottom:8px;}
+  .yr-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;}
+  .bar{height:6px;background:#0f172a;border-radius:4px;overflow:hidden;}
+  .bar i{display:block;height:100%;background:var(--acc);}
   .foot{text-align:center;color:var(--sub);font-size:11px;margin-top:12px;}
   .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#334155;color:var(--txt);padding:10px 16px;border-radius:16px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.4);display:none;z-index:70;max-width:90vw;text-align:center;}
 
@@ -101,6 +122,19 @@
 <div class="wrap">
   <h1>👕 Clothes Tracker</h1>
   <p class="sub">Log what you own per occasion, drag items together to make a pair, and see what colour to buy next.</p>
+
+  <div class="card userbar">
+    <div class="row">
+      <label for="userSel" style="margin:0">Who</label>
+      <select id="userSel" style="flex:1"></select>
+    </div>
+    <details class="coll" id="userMgr">
+      <summary>👥 Manage users</summary>
+      <div id="userList"></div>
+      <div class="urow"><input type="text" id="newUser" placeholder="New member name" maxlength="20"><select id="newGender"><option>Male</option><option>Female</option></select><button type="button" class="addu" id="addUserBtn">Add</button></div>
+      <div class="err" id="userErr" role="alert"></div>
+    </details>
+  </div>
 
   <div class="tabs" id="tabs"></div>
 
@@ -126,7 +160,7 @@
     <div class="row">
       <div class="field">
         <label for="iType">Type</label>
-        <select id="iType"><optgroup label="Clothes"><option>Pant</option><option>Shorts</option><option>Shirt</option><option>T Shirt</option><option>Jacket</option><option>Banian</option><option>Underwear</option><option>Dhoti</option></optgroup><optgroup label="Foot wear"><option>Formal Shoes</option><option>Shoes</option><option>Socks</option><option>Chappals</option><option>Belt</option></optgroup></select>
+        <select id="iType"></select>
       </div>
       <div class="field">
         <label for="iColor">Colour</label>
@@ -159,6 +193,8 @@
     <button class="ghost" id="cancelBtn" type="button">Cancel</button>
   </details>
 
+  <div id="expiredBar"></div>
+
   <div class="list-head"><h2>Pairs</h2><small>Drag ✕ on a piece to split it out again</small></div>
   <div id="pairs"></div>
 
@@ -170,6 +206,17 @@
     <ul id="shopList"></ul>
   </div>
 
+  <details class="card coll" id="metricsBox">
+    <summary>📊 Metrics per member</summary>
+    <div id="metricsBody"></div>
+  </details>
+
+  <details class="card coll" id="yearBox">
+    <summary>📅 Year-wise spend</summary>
+    <div class="row"><select id="yearScope" class="move-select" style="max-width:none;width:auto"><option value="user">This member</option><option value="family">Whole family</option></select></div>
+    <div id="yearBody"></div>
+  </details>
+
   <div class="foot" id="saved"></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -177,9 +224,28 @@
 
 <script>
 const KEY = 'clothes_tracker_v1';
-const CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear'];
-const TYPES = ['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt'];
-const defaultType = () => state.currentCat === 'Foot Wear' ? 'Formal Shoes' : state.currentCat === 'Under Garments' ? 'Banian' : 'Pant';
+const CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear','Lunch Boxes','Past Life Span'];
+const PAST_CAT = 'Past Life Span';
+const TYPES = ['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt','Lunch Box','Water Bottle','Bag'];
+const TYPE_SETS = {
+  Male: [
+    ['Clothes',['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti']],
+    ['Foot wear',['Formal Shoes','Shoes','Socks','Chappals','Belt']],
+    ['Other',['Lunch Box','Water Bottle','Bag']]
+  ],
+  Female: [
+    ['Clothes',['Saree','Blouse','Petticoat','Churidar','Kurti','Dupatta','Leggings','Skirt','Top','Pant','Shirt','T Shirt','Jacket','Nightie','Bra','Underwear']],
+    ['Foot wear',['Heels','Sandals','Flats','Formal Shoes','Shoes','Socks','Chappals','Belt']],
+    ['Other',['Lunch Box','Water Bottle','Bag','Handbag']]
+  ]
+};
+const BOTTOMS = ['Pant','Shorts','Dhoti','Leggings','Skirt','Churidar'];
+const TOPS = ['Shirt','T Shirt','Top','Kurti'];
+const curUser = () => state.users.find(u => u.id === state.currentUser) || state.users[0];
+const isFemale = () => curUser().gender === 'Female';
+const defaultType = () => ({'Foot Wear':'Formal Shoes','Lunch Boxes':'Lunch Box'})[state.currentCat]
+  || (state.currentCat === 'Under Garments' ? (isFemale() ? 'Bra' : 'Banian') : (isFemale() ? 'Kurti' : 'Pant'));
+const mine = () => state.items.filter(i => i.userId === state.currentUser);
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const $ = id => document.getElementById(id);
 
@@ -213,11 +279,16 @@ const RENAMED = { 'Home / Night Wear':'Daily / Night Wear', 'Travel for Big Occa
 state.items.forEach(i => { if(RENAMED[i.category]) i.category = RENAMED[i.category]; });
 if(RENAMED[state.currentCat]) state.currentCat = RENAMED[state.currentCat];
 if(!CATS.includes(state.currentCat)) state.currentCat = CATS[0];
+if(!Array.isArray(state.users) || !state.users.length){ state.users = [{ id: uid(), name: 'Me' }]; state.currentUser = state.users[0].id; }
+state.items.forEach(i => { if(!i.userId) i.userId = state.users[0].id; });
+if(!state.users.some(u => u.id === state.currentUser)) state.currentUser = state.users[0].id;
+state.users.forEach(u => { if(!u.gender) u.gender = 'Male'; });
 
 function save(){
   state.updated = new Date().toISOString();
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
   $('saved').textContent = 'Saved on ' + fmtDate(state.updated);
+  renderMetrics(); renderYears();
 }
 let toastTimer;
 function toast(msg){
@@ -270,7 +341,7 @@ $('iPhotoRemoveBtn').addEventListener('click', () => { pendingPhoto = null; setP
 const tabsEl = $('tabs');
 function renderTabs(){
   tabsEl.innerHTML = CATS.map(c => {
-    const n = state.items.filter(i=>i.category===c).length;
+    const n = mine().filter(i=>i.category===c).length;
     return `<button class="tab${c===state.currentCat?' active':''}" data-cat="${esc(c)}">${esc(c)}<span class="cnt">${n}</span></button>`;
   }).join('');
 }
@@ -280,7 +351,17 @@ tabsEl.addEventListener('click', e => {
 });
 
 // ---- Form ----
+function renderTypeOptions(extra){
+  const sets = TYPE_SETS[curUser().gender] || TYPE_SETS.Male;
+  const all = sets.flatMap(g => g[1]);
+  const cur = $('iType').value;
+  let h = sets.map(([l,arr]) => `<optgroup label="${l}">${arr.map(t=>`<option>${t}</option>`).join('')}</optgroup>`).join('');
+  if(extra && !all.includes(extra)) h += `<optgroup label="Existing"><option>${esc(extra)}</option></optgroup>`;
+  $('iType').innerHTML = h;
+  $('iType').value = extra || (all.includes(cur) ? cur : defaultType());
+}
 function resetForm(){
+  renderTypeOptions();
   editingId = null; pendingPhoto = null; setPhotoPreview(null);
   $('iType').value = defaultType(); $('iColor').value=''; $('iBought').value=''; $('iShop').value='';
   $('iLife').value=''; $('iPrice').value=''; $('iBest').checked=false; $('formErr').textContent='';
@@ -304,7 +385,7 @@ $('saveBtn').addEventListener('click', () => {
     if(it){ Object.assign(it, {type,color,bought,shop,life,price,bestPair:best,photo:pendingPhoto}); }
     toast('Item updated');
   } else {
-    state.items.push({ id: uid(), category: state.currentCat, type, color, bought, shop, life, price, bestPair: best, photo: pendingPhoto, groupId: null });
+    state.items.push({ id: uid(), userId: state.currentUser, category: state.currentCat, type, color, bought, shop, life, price, bestPair: best, photo: pendingPhoto, groupId: null });
     toast('Item added to Unpaired');
   }
   save(); resetForm(); renderAll();
@@ -339,7 +420,7 @@ function itemCardHTML(it, inGroup){
     <div class="item-color">${esc(it.color)}</div>
     <div class="item-meta">
       ${fmtMonth(it.bought)}${it.shop ? ' · ' + esc(it.shop) : ''}<br>
-      ${it.life!=null ? it.life + ' yr life' : 'No life span set'}${ri.text ? ' · <span class="'+ri.cls+'">'+ri.text+'</span>' : ''}
+      ${it.life!=null ? it.life + ' yr life' : 'No life span set'}${ri.text ? ' · <span class="'+ri.cls+'">'+ri.text+'</span>' : ''}${it.category===PAST_CAT && it.fromCat ? '<br>From ' + esc(it.fromCat) : ''}
     </div>
     <div class="item-price">${fmt(it.price)}</div>
     ${!inGroup ? `<select class="move-select" data-act="movesingle" data-id="${it.id}"><option value="">Move to tab…</option>${moveOpts}</select>` : ''}
@@ -347,7 +428,7 @@ function itemCardHTML(it, inGroup){
 }
 
 function renderPairsAndUnpaired(){
-  const items = state.items.filter(i=>i.category===state.currentCat);
+  const items = mine().filter(i=>i.category===state.currentCat);
   const groups = {};
   items.forEach(i=>{ if(i.groupId){ (groups[i.groupId] = groups[i.groupId]||[]).push(i); } });
 
@@ -385,15 +466,15 @@ function renderPairsAndUnpaired(){
   $('statSpend').textContent = fmt(items.reduce((s,i)=>s+i.price,0));
 
   // Shopping list: unpaired Pant/Shirt with no available colour match
-  const pants = unpaired.filter(i=>i.type==='Pant');
-  const shirts = unpaired.filter(i=>i.type==='Shirt' || i.type==='T Shirt');
+  const pants = unpaired.filter(i=>BOTTOMS.includes(i.type));
+  const shirts = unpaired.filter(i=>TOPS.includes(i.type));
   const needRaw = [];
-  pants.forEach(p=>{ if(!shirts.some(s=>sameColor(s.color,p.color))) needRaw.push({buy:'Shirt', color:p.color, have:'Pant'}); });
-  shirts.forEach(s=>{ if(!pants.some(p=>sameColor(p.color,s.color))) needRaw.push({buy:'Pant', color:s.color, have:s.type}); });
+  pants.forEach(p=>{ if(!shirts.some(s=>sameColor(s.color,p.color))) needRaw.push({buy:isFemale()?'Top / Kurti':'Shirt', color:p.color, have:p.type}); });
+  shirts.forEach(s=>{ if(!pants.some(p=>sameColor(p.color,s.color))) needRaw.push({buy:isFemale()?'Pant / Leggings':'Pant', color:s.color, have:s.type}); });
   const seen = new Set();
   const need = needRaw.filter(n=>{ const k = n.buy+'|'+n.color.toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; });
   const shopCard = $('shopCard');
-  if(need.length){
+  if(need.length && state.currentCat !== PAST_CAT){
     shopCard.style.display = '';
     $('shopList').innerHTML = need.map(n => `<li>Buy a <b>${esc(n.color)} ${esc(n.buy)}</b> — to pair with your unpaired ${esc(n.have.toLowerCase())}</li>`).join('');
   } else {
@@ -401,7 +482,101 @@ function renderPairsAndUnpaired(){
   }
 }
 
-function renderAll(){ renderTabs(); renderPairsAndUnpaired(); }
+function renderExpiredBar(){
+  const expired = mine().filter(i=>i.category===state.currentCat && retireInfo(i).cls==='retire-warn');
+  const bar = $('expiredBar');
+  bar.innerHTML = (state.currentCat !== PAST_CAT && expired.length)
+    ? `<div class="card expired-bar"><span>⚠ ${expired.length} item${expired.length>1?'s':''} past life span here</span><button type="button" data-act="moveExpired">Move to Past Life Span</button></div>`
+    : '';
+}
+$('expiredBar').addEventListener('click', e => {
+  if(!e.target.closest('[data-act="moveExpired"]')) return;
+  const moved = mine().filter(i=>i.category===state.currentCat && retireInfo(i).cls==='retire-warn');
+  moved.forEach(it => {
+    const gid = it.groupId; it.groupId = null;
+    it.fromCat = it.category; it.category = PAST_CAT;
+    if(gid){ const rest = state.items.filter(x=>x.groupId===gid); if(rest.length < 2) rest.forEach(x=>x.groupId=null); }
+  });
+  save(); toast(moved.length + ' moved to Past Life Span'); renderAll();
+});
+
+function renderUserSelect(){
+  $('userSel').innerHTML = state.users.map(u=>`<option value="${u.id}"${u.id===state.currentUser?' selected':''}>${esc(u.name)}</option>`).join('');
+}
+function renderUserList(){
+  $('userList').innerHTML = state.users.map(u=>`<div class="urow"><input type="text" value="${esc(u.name)}" maxlength="20" data-act="renameUser" data-uid="${u.id}" aria-label="Member name"><select data-act="userGender" data-uid="${u.id}" aria-label="Gender"><option${u.gender==='Male'?' selected':''}>Male</option><option${u.gender==='Female'?' selected':''}>Female</option></select><button type="button" data-act="delUser" data-uid="${u.id}" title="Delete member">✕</button></div>`).join('');
+}
+function metricRow(name, its, cls){
+  const pairs = new Set(its.filter(i=>i.groupId).map(i=>i.groupId)).size;
+  const unpaired = its.filter(i=>!i.groupId).length;
+  const best = its.filter(i=>i.bestPair).length;
+  const past = its.filter(i=>retireInfo(i).cls==='retire-warn').length;
+  const spent = its.reduce((s,i)=>s+i.price,0);
+  return `<tr class="${cls||''}"><td>${esc(name)}</td><td>${its.length}</td><td>${pairs}</td><td>${unpaired}</td><td>${best}</td><td>${past}</td><td>${fmt(spent)}</td></tr>`;
+}
+function renderMetrics(){
+  const rows = state.users.map(u=>metricRow(u.name, state.items.filter(i=>i.userId===u.id), u.id===state.currentUser?'me':''));
+  rows.push(metricRow('Family', state.items, 'tot'));
+  $('metricsBody').innerHTML = `<div class="tbl"><table><thead><tr><th>Member</th><th>Items</th><th>Pairs</th><th>Unpaired</th><th>★ Best</th><th>Past life</th><th>Spent</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+function renderYears(){
+  const cur = state.users.find(u=>u.id===state.currentUser);
+  $('yearScope').options[0].textContent = 'Only ' + (cur ? cur.name : 'this member');
+  const its = $('yearScope').value === 'family' ? state.items : mine();
+  const by = {};
+  its.forEach(i => { const y = i.bought ? i.bought.slice(0,4) : 'No date'; const r = by[y] || (by[y] = {spend:0,n:0}); r.spend += i.price; r.n++; });
+  const ys = Object.keys(by).sort((a,b)=> a==='No date' ? 1 : b==='No date' ? -1 : b-a);
+  const max = Math.max(1, ...ys.map(y=>by[y].spend));
+  const total = its.reduce((s,i)=>s+i.price,0);
+  $('yearBody').innerHTML = ys.length
+    ? ys.map(y=>`<div class="yr"><div class="yr-top"><b>${y}</b><span>${fmt(by[y].spend)} · ${by[y].n} item${by[y].n>1?'s':''}</span></div><div class="bar"><i style="width:${Math.round(by[y].spend/max*100)}%"></i></div></div>`).join('') + `<div class="yr-top" style="margin-top:10px"><b>Total</b><span>${fmt(total)}</span></div>`
+    : '<div class="empty">No items yet.</div>';
+}
+$('yearScope').addEventListener('change', renderYears);
+
+$('userSel').addEventListener('change', e => { state.currentUser = e.target.value; resetForm(); save(); renderAll(); });
+$('addUserBtn').addEventListener('click', () => {
+  const name = $('newUser').value.trim(), err = $('userErr');
+  if(!name){ err.textContent = 'Enter a name.'; return; }
+  if(state.users.some(u=>u.name.toLowerCase()===name.toLowerCase())){ err.textContent = 'That name already exists.'; return; }
+  err.textContent = '';
+  const u = { id: uid(), name, gender: $('newGender').value }; state.users.push(u); state.currentUser = u.id;
+  $('newUser').value = ''; resetForm(); save(); renderAll(); toast(name + ' added');
+});
+$('userList').addEventListener('change', e => {
+  const gsel = e.target.closest('[data-act="userGender"]');
+  if(gsel){
+    const gu = state.users.find(x=>x.id===gsel.dataset.uid); if(!gu) return;
+    gu.gender = gsel.value; save();
+    if(gu.id === state.currentUser){ resetForm(); renderAll(); }
+    toast(gu.name + ': ' + gu.gender + ' type list'); return;
+  }
+  const inp = e.target.closest('[data-act="renameUser"]'); if(!inp) return;
+  const u = state.users.find(x=>x.id===inp.dataset.uid); if(!u) return;
+  const name = inp.value.trim();
+  if(!name || state.users.some(x=>x.id!==u.id && x.name.toLowerCase()===name.toLowerCase())){ inp.value = u.name; toast('Name must be unique and not empty'); return; }
+  u.name = name; save(); renderUserSelect(); renderMetrics(); renderYears();
+});
+$('userList').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act="delUser"]'); if(!btn) return;
+  const id = btn.dataset.uid, u = state.users.find(x=>x.id===id); if(!u) return;
+  if(state.users.length < 2){ toast('Keep at least one member'); return; }
+  const n = state.items.filter(i=>i.userId===id).length;
+  const k = 'u' + id;
+  if(pendingDel[k]){
+    clearTimeout(pendingDel[k]); delete pendingDel[k];
+    state.items = state.items.filter(i=>i.userId!==id);
+    state.users = state.users.filter(x=>x.id!==id);
+    if(state.currentUser === id) state.currentUser = state.users[0].id;
+    resetForm(); save(); renderAll(); toast(u.name + ' deleted');
+  } else {
+    btn.textContent = '✔'; btn.classList.add('confirming');
+    toast('Tap ✔ again to delete ' + u.name + (n ? ' and ' + n + ' item' + (n>1?'s':'') : ''));
+    pendingDel[k] = setTimeout(()=>{ delete pendingDel[k]; btn.textContent = '✕'; btn.classList.remove('confirming'); }, 3000);
+  }
+});
+
+function renderAll(){ renderTypeOptions(); renderUserSelect(); renderUserList(); renderTabs(); renderPairsAndUnpaired(); renderExpiredBar(); renderMetrics(); renderYears(); }
 
 // ---- Row actions (event delegation) shared by both containers ----
 function handleAction(e){
@@ -411,7 +586,7 @@ function handleAction(e){
   const act = btn.dataset.act;
   if(act === 'best'){ it.bestPair = !it.bestPair; save(); renderPairsAndUnpaired(); }
   else if(act === 'edit'){
-    $('iType').value = it.type; $('iColor').value = it.color; $('iBought').value = it.bought||'';
+    renderTypeOptions(it.type); $('iColor').value = it.color; $('iBought').value = it.bought||'';
     $('iShop').value = it.shop||''; $('iLife').value = it.life==null?'':it.life; $('iPrice').value = it.price;
     $('iBest').checked = !!it.bestPair; editingId = id;
     pendingPhoto = it.photo || null; setPhotoPreview(pendingPhoto);
