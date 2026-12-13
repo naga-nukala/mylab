@@ -50,7 +50,7 @@
   .pay-type{margin:0 0 5px;font-size:11px;color:var(--sub);}
   .pay-details-body{padding-top:8px;}
   .del{background:none;border:none;color:var(--bad);cursor:pointer;font-size:13px;}
-  .delete-button.armed{color:var(--warn);}
+  .delete-button.armed{color:var(--bad);font-weight:700;}
   .edit-button{background:none;border:none;color:var(--acc);cursor:pointer;font-size:17px;line-height:1;padding:3px 6px;}
   .pay-meta{font-size:12px;color:var(--sub);margin-bottom:4px;}
   .status-badge{font-size:10px;padding:2px 10px;border-radius:10px;font-weight:700;}
@@ -110,11 +110,11 @@
 
   <div class="card">
     <div class="summary">
-      <div class="box"><div class="n" id="totalCount">0</div><div class="l">Active Debits</div></div>
-      <div class="box"><div class="n" id="totalMonthly">₹0</div><div class="l">Monthly Outflow</div></div>
-      <div class="box"><div class="n" id="dueSoon" style="color:var(--warn);">0</div><div class="l">Due in 7 Days</div></div>
-      <div class="box"><div class="n" id="paidThisMonth">₹0</div><div class="l">Paid this month</div></div>
-      <div class="box"><div class="n" id="pendingThisMonth">₹0</div><div class="l">Pending this month</div></div>
+      <div class="box"><div class="n" id="totalCount">0</div><div class="l" id="totalCountLabel">Payments this month</div></div>
+      <div class="box"><div class="n" id="totalMonthly">₹0</div><div class="l" id="totalMonthlyLabel">Total this month</div></div>
+      <div class="box"><div class="n" id="dueSoon" style="color:var(--warn);">0</div><div class="l" id="dueSoonLabel">Due in 7 Days</div></div>
+      <div class="box"><div class="n" id="paidThisMonth">₹0</div><div class="l" id="paidThisMonthLabel">Paid this month</div></div>
+      <div class="box"><div class="n" id="pendingThisMonth">₹0</div><div class="l" id="pendingThisMonthLabel">Pending this month</div></div>
       <div class="summary-progress">
         <div class="progress-track" role="progressbar" aria-label="Monthly payment progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="paymentProgress" style="width:0%"></div>
@@ -139,20 +139,20 @@
   </div>
 
   <details class="card">
-    <summary>Monthly by Bank</summary>
+    <summary id="bankTotalsTitle">Monthly by Bank</summary>
     <div class="details-content">
-      <p class="summary-note">Keep these balances to avoid SI failure.</p>
+      <p class="summary-note" id="bankTotalsNote">Keep these balances to avoid SI failure.</p>
       <div id="bankTotals"></div>
     </div>
   </details>
 
   <details class="card">
-    <summary>Monthly by Type</summary>
+    <summary id="typeTotalsTitle">Monthly by Type</summary>
     <div class="details-content" id="typeTotals"></div>
   </details>
 
   <details class="card">
-    <summary>Monthly by Payment Method</summary>
+    <summary id="methodTotalsTitle">Monthly by Payment Method</summary>
     <div class="details-content" id="methodTotals"></div>
   </details>
 
@@ -197,7 +197,7 @@
   </div>
 
   <div class="card">
-    <label style="font-size:14px;color:var(--txt);font-weight:700;">Your Auto-Debits</label>
+    <label id="paymentsListTitle" style="font-size:14px;color:var(--txt);font-weight:700;">Your Auto-Debits</label>
     <div id="paymentsList"></div>
   </div>
 </div>
@@ -451,7 +451,7 @@ function removePayment(id, button){
   }
   resetPendingDelete();
   pendingDeleteId = id;
-  button.textContent = 'Tap again';
+  button.textContent = '✓';
   button.classList.add('armed');
   button.setAttribute('aria-label', `Tap again to delete ${button.dataset.paymentName}`);
   pendingDeleteTimer = setTimeout(resetPendingDelete, 3000);
@@ -537,106 +537,129 @@ function renderCalendar(){
 function render(){
   resetPendingDelete();
   const container = document.getElementById('paymentsList');
-  const bankTotals = {};
-  const bankPendingTotals = {};
-  const typeTotals = {};
-  const methodTotals = { Automated:0, Manual:0 };
   const today = new Date();
-  const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-  let paidThisMonth = 0;
-  let pendingThisMonth = 0;
-  payments.forEach(p=>{
-    const bank = p.account || 'Bank not specified';
-    bankTotals[bank] = (bankTotals[bank] || 0) + p.amount / p.freq;
-    if(p.dueDate && p.dueDate.slice(0, 7) === thisMonth){
-      bankPendingTotals[bank] = (bankPendingTotals[bank] || 0) + p.amount;
+  const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const selectedMonth = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth() + 1).padStart(2, '0')}`;
+  const monthTitle = calendarMonth.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  const isCurrentMonth = selectedMonth === currentMonth;
+  const isPastMonth = selectedMonth < currentMonth;
+  const paidEntries = [];
+  const pendingPayments = [];
+
+  payments.forEach(payment=>{
+    historyRecords(payment).forEach(record=>{
+      if(record.dueDate && record.dueDate.slice(0, 7) === selectedMonth){
+        paidEntries.push({payment, record});
+      }
+    });
+    if(payment.dueDate && payment.dueDate.slice(0, 7) === selectedMonth){
+      pendingPayments.push(payment);
     }
-    typeTotals[p.type] = (typeTotals[p.type] || 0) + p.amount / p.freq;
-    const method = p.method === 'Manual' ? 'Manual' : 'Automated';
-    methodTotals[method] += p.amount / p.freq;
-    paidThisMonth += historyRecords(p).filter(record => record.dueDate && record.dueDate.slice(0, 7) === thisMonth)
-      .reduce((sum, record) => sum + Number(record.amount || 0), 0);
-    if(p.dueDate && p.dueDate.slice(0, 7) === thisMonth) pendingThisMonth += p.amount;
   });
-  document.getElementById('bankTotals').innerHTML = Object.entries(bankTotals).length
-    ? Object.entries(bankTotals).sort((a,b)=>a[0].localeCompare(b[0])).map(([bank, amount])=>
-        `<div class="bank-total"><span class="bank-name">${escapeHTML(bank)}</span><span class="bank-amount">₹${(bankPendingTotals[bank] || 0).toFixed(0)} pending / ₹${amount.toFixed(0)} monthly</span></div>`
-      ).join('')
-    : '<div class="empty">Add auto-debits to see the amount to keep in each bank.</div>';
-  document.getElementById('typeTotals').innerHTML = Object.entries(typeTotals).length
-    ? Object.entries(typeTotals).sort((a,b)=>a[0].localeCompare(b[0])).map(([type, amount])=>
-        `<div class="bank-total"><span class="bank-name">${type}</span><span class="bank-amount">₹${amount.toFixed(0)}/mo</span></div>`
-      ).join('')
-    : '<div class="empty">Add auto-debits to see monthly amounts by type.</div>';
-  document.getElementById('methodTotals').innerHTML = Object.entries(methodTotals).map(([method, amount])=>
-    `<div class="bank-total"><span class="bank-name">${method}</span><span class="bank-amount">₹${amount.toFixed(0)}/mo</span></div>`
-  ).join('');
-  document.getElementById('paidThisMonth').textContent = '₹' + paidThisMonth.toFixed(0);
-  document.getElementById('pendingThisMonth').textContent = '₹' + pendingThisMonth.toFixed(0);
-  const monthTotal = paidThisMonth + pendingThisMonth;
-  const progress = monthTotal ? Math.round(paidThisMonth / monthTotal * 100) : 0;
+  paidEntries.sort((a,b)=>a.record.dueDate.localeCompare(b.record.dueDate) || a.payment.name.localeCompare(b.payment.name));
+  pendingPayments.sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+
+  let paidTotal = 0;
+  let pendingTotal = 0;
+  let dueSoonCount = 0;
+  const breakdowns = {
+    bank: new Map(),
+    type: new Map(),
+    method: new Map()
+  };
+  const addBreakdown = (map, key, status, amount)=>{
+    const totals = map.get(key) || {paid:0, pending:0};
+    totals[status] += amount;
+    map.set(key, totals);
+  };
+  paidEntries.forEach(({payment, record})=>{
+    const amount = Number(record.amount || 0);
+    paidTotal += amount;
+    addBreakdown(breakdowns.bank, payment.account || 'Bank not specified', 'paid', amount);
+    addBreakdown(breakdowns.type, payment.type || 'Other', 'paid', amount);
+    addBreakdown(breakdowns.method, payment.method === 'Manual' ? 'Manual' : 'Automated', 'paid', amount);
+  });
+  pendingPayments.forEach(payment=>{
+    const amount = Number(payment.amount || 0);
+    pendingTotal += amount;
+    addBreakdown(breakdowns.bank, payment.account || 'Bank not specified', 'pending', amount);
+    addBreakdown(breakdowns.type, payment.type || 'Other', 'pending', amount);
+    addBreakdown(breakdowns.method, payment.method === 'Manual' ? 'Manual' : 'Automated', 'pending', amount);
+    const days = daysUntil(payment.dueDate);
+    if(isCurrentMonth && days >= 0 && days <= 7) dueSoonCount++;
+  });
+
+  const renderBreakdown = (map, emptyMessage)=>{
+    if(map.size === 0) return `<div class="empty">${escapeHTML(emptyMessage)}</div>`;
+    return [...map.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label, totals])=>{
+      const amountLabel = isPastMonth
+        ? `₹${totals.paid.toFixed(0)} paid / ₹${totals.pending.toFixed(0)} unpaid`
+        : isCurrentMonth
+          ? `₹${totals.paid.toFixed(0)} paid / ₹${totals.pending.toFixed(0)} pending`
+          : `₹${totals.pending.toFixed(0)} scheduled`;
+      return `<div class="bank-total"><span class="bank-name">${escapeHTML(label)}</span><span class="bank-amount">${amountLabel}</span></div>`;
+    }).join('');
+  };
+  document.getElementById('bankTotalsTitle').textContent = `By Bank · ${monthTitle}`;
+  document.getElementById('bankTotalsNote').textContent = isPastMonth
+    ? `Amounts show recorded payments and any unpaid debits from ${monthTitle}.`
+    : `Keep these balances to avoid SI failure. Amounts reflect ${monthTitle}.`;
+  document.getElementById('typeTotalsTitle').textContent = `By Type · ${monthTitle}`;
+  document.getElementById('methodTotalsTitle').textContent = `By Payment Method · ${monthTitle}`;
+  document.getElementById('bankTotals').innerHTML = renderBreakdown(breakdowns.bank, 'No bank payments for this month.');
+  document.getElementById('typeTotals').innerHTML = renderBreakdown(breakdowns.type, 'No type totals for this month.');
+  document.getElementById('methodTotals').innerHTML = renderBreakdown(breakdowns.method, 'No payment methods for this month.');
+
+  const monthTotal = paidTotal + pendingTotal;
+  document.getElementById('totalCount').textContent = paidEntries.length + pendingPayments.length;
+  document.getElementById('totalCountLabel').textContent = `Payments · ${monthTitle}`;
+  document.getElementById('totalMonthly').textContent = '₹' + monthTotal.toFixed(0);
+  document.getElementById('totalMonthlyLabel').textContent = `Total · ${monthTitle}`;
+  document.getElementById('dueSoon').textContent = isCurrentMonth ? dueSoonCount : pendingPayments.length;
+  document.getElementById('dueSoonLabel').textContent = isCurrentMonth ? 'Due in 7 Days' : isPastMonth ? 'Unpaid Debits' : 'Scheduled Debits';
+  document.getElementById('paidThisMonth').textContent = '₹' + paidTotal.toFixed(0);
+  document.getElementById('paidThisMonthLabel').textContent = `Paid · ${monthTitle}`;
+  document.getElementById('pendingThisMonth').textContent = '₹' + pendingTotal.toFixed(0);
+  document.getElementById('pendingThisMonthLabel').textContent = `${isCurrentMonth ? 'Pending' : isPastMonth ? 'Unpaid' : 'Scheduled'} · ${monthTitle}`;
+  const progress = monthTotal ? Math.round(paidTotal / monthTotal * 100) : 0;
   const progressTrack = document.querySelector('.progress-track');
+  progressTrack.setAttribute('aria-label', `Payment progress for ${monthTitle}`);
   progressTrack.setAttribute('aria-valuenow', progress);
   document.getElementById('paymentProgress').style.width = progress + '%';
   renderCalendar();
 
-  if(payments.length===0){
-    container.innerHTML = '<div class="empty">No auto-debits added yet.</div>';
-    document.getElementById('totalCount').textContent = '0';
-    document.getElementById('totalMonthly').textContent = '₹0';
-    document.getElementById('dueSoon').textContent = '0';
-    return;
-  }
-
-  let totalMonthly = 0, dueSoonCount = 0;
-  const sorted = [...payments].sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate));
-
-  const monthBuckets = new Map();
-  const overdue = [];
-  const currentMonthPayments = [];
-  sorted.forEach(payment=>{
-    const dueMonth = payment.dueDate.slice(0, 7);
-    if(dueMonth < thisMonth){
-      overdue.push(payment);
-    } else if(dueMonth === thisMonth){
-      currentMonthPayments.push(payment);
-    } else {
-      monthBuckets.set(dueMonth, [...(monthBuckets.get(dueMonth) || []), payment]);
-    }
-  });
-
-  const renderPayment = p=>{
+  const renderPayment = (p, paidRecord)=>{
+    const isPaid = Boolean(paidRecord);
+    const dueDate = isPaid ? paidRecord.dueDate : p.dueDate;
+    const amount = isPaid ? Number(paidRecord.amount || 0) : Number(p.amount || 0);
     const days = daysUntil(p.dueDate);
-    const monthlyEquiv = p.amount / p.freq;
-    totalMonthly += monthlyEquiv;
-
     let statusClass, statusLabel;
-    if(days < 0){ statusClass='overdue-b'; statusLabel=`Overdue ${Math.abs(days)}d`; }
-    else if(days <= 7){ statusClass='due-b'; statusLabel = days===0 ? 'Due Today' : `Due in ${days}d`; dueSoonCount++; }
-    else { statusClass='active-b'; statusLabel=`Due ${p.dueDate}`; }
+    if(isPaid){ statusClass='active-b'; statusLabel='Paid'; }
+    else if(isCurrentMonth && days < 0){ statusClass='overdue-b'; statusLabel=`Overdue ${Math.abs(days)}d`; }
+    else if(isCurrentMonth && days <= 7){ statusClass='due-b'; statusLabel = days===0 ? 'Due Today' : `Due in ${days}d`; }
+    else { statusClass='active-b'; statusLabel=`Due ${dueDate}`; }
 
-    const variableBillInput = isCreditCardType(p.type) || p.type === 'Other' || p.type === 'Utility';
+    const variableBillInput = !isPaid && (isCreditCardType(p.type) || p.type === 'Other' || p.type === 'Utility');
     const billFieldLabel = isCreditCardType(p.type) ? 'New bill amount (₹)' : 'Next bill amount (₹)';
     const billReminder = isCreditCardType(p.type)
       ? (p.nextCycleAmount ? `New bill amount ₹${Number(p.nextCycleAmount).toFixed(0)} saved for the next due cycle.` : cycleReminder(p) || 'Statement amount is up to date for the latest cycle.')
       : `Enter the bill amount when known. Leave blank to reuse the initial ₹${initialPaymentAmount(p).toFixed(0)}.`;
-    const collapsedByDefault = variableBillInput;
+    const controls = isPaid ? '' : `
+      <button class="del" style="color:var(--acc);" onclick="event.stopPropagation(); markDone(${p.id})">Mark Done</button>
+      ${p.history && p.history.length>0 ? `<button class="del" style="color:var(--warn);" onclick="event.stopPropagation(); undoDone(${p.id})">Undo</button>` : ''}
+      <button class="edit-button" aria-label="Edit ${escapeHTML(p.name)}" title="Edit" onclick="event.stopPropagation(); editPayment(${p.id})">✎</button>
+      <button class="del delete-button" data-delete-id="${p.id}" data-payment-name="${escapeHTML(p.name)}" aria-label="Delete ${escapeHTML(p.name)}" onclick="event.preventDefault(); event.stopPropagation(); removePayment(${p.id}, this)">✕</button>`;
 
     return `
       <div class="pay-details">
-        <details${collapsedByDefault ? '' : ' open'}>
+        <details${variableBillInput ? '' : ' open'}>
           <summary class="pay-summary">
             <div class="pay-head">
               <span class="pay-name">${escapeHTML(p.name)}</span>
-              <span>
-                <button class="del" style="color:var(--acc);" onclick="event.stopPropagation(); markDone(${p.id})">Mark Done</button>
-                ${p.history && p.history.length>0 ? `<button class="del" style="color:var(--warn);" onclick="event.stopPropagation(); undoDone(${p.id})">Undo</button>` : ''}
-                <button class="edit-button" aria-label="Edit ${escapeHTML(p.name)}" title="Edit" onclick="event.stopPropagation(); editPayment(${p.id})">✎</button>
-                <button class="del delete-button" data-delete-id="${p.id}" data-payment-name="${escapeHTML(p.name)}" aria-label="Delete ${escapeHTML(p.name)}" onclick="event.preventDefault(); event.stopPropagation(); removePayment(${p.id}, this)">✕</button>
-              </span>
+              ${controls ? `<span>${controls}</span>` : ''}
             </div>
             <div class="pay-type">${escapeHTML(p.type)}</div>
-            <div class="pay-meta">₹${p.amount}${isCreditCardType(p.type) ? ' current bill' : ` every ${p.freq==1?'month':p.freq==3?'quarter':'year'}`}${p.account?` • from ${escapeHTML(p.account)}`:''} • ${escapeHTML(p.method || 'Automated')}${p.lastPaid?` • last paid ${escapeHTML(p.lastPaid)}`:''}</div>
+            <div class="pay-meta">₹${amount}${isPaid ? ` paid on ${escapeHTML(dueDate)}` : isCreditCardType(p.type) ? ' current bill' : ` every ${p.freq==1?'month':p.freq==3?'quarter':'year'}`}${p.account?` • from ${escapeHTML(p.account)}`:''} • ${escapeHTML(p.method || 'Automated')}${!isPaid && p.lastPaid?` • last paid ${escapeHTML(p.lastPaid)}`:''}</div>
             <span class="status-badge ${statusClass}">${statusLabel}</span>
           </summary>
           <div class="pay-details-body">
@@ -646,33 +669,32 @@ function render(){
       </div>
     `;
   };
-
-  const paymentGroup = (title, items, emptyMessage)=>{
-    const pendingTotal = items.reduce((sum, payment)=>sum + Number(payment.amount || 0), 0);
-    return `<section class="payment-group"><h3 class="payment-group-title">${escapeHTML(title)}<span class="payment-group-total">${items.length} pending · ₹${pendingTotal.toFixed(0)}</span></h3>${items.length ? items.map(renderPayment).join('') : `<div class="empty">${escapeHTML(emptyMessage)}</div>`}</section>`;
+  const paymentGroup = (title, entries, emptyMessage, paid)=>{
+    const total = entries.reduce((sum, entry)=>sum + (paid ? Number(entry.record.amount || 0) : Number(entry.amount || 0)), 0);
+    const countLabel = paid ? 'paid' : isPastMonth ? 'unpaid' : isCurrentMonth ? 'pending' : 'scheduled';
+    return `<section class="payment-group"><h3 class="payment-group-title">${escapeHTML(title)}<span class="payment-group-total">${entries.length} ${countLabel} · ₹${total.toFixed(0)}</span></h3>${entries.length ? entries.map(entry=>renderPayment(paid ? entry.payment : entry, paid ? entry.record : null)).join('') : `<div class="empty">${escapeHTML(emptyMessage)}</div>`}</section>`;
   };
 
-  const monthLabel = monthKey=>new Date(`${monthKey}-01T00:00:00`).toLocaleDateString(undefined, {month:'long', year:'numeric'});
-  const currentMonthLabel = monthLabel(thisMonth);
-  container.innerHTML = [
-    overdue.length ? paymentGroup('Overdue from previous months', overdue, '') : '',
-    paymentGroup(`This Month · ${currentMonthLabel}`, currentMonthPayments, 'No pending debits this month.'),
-    `<section class="payment-group"><h3 class="payment-group-title">Upcoming Months</h3>${monthBuckets.size ? [...monthBuckets.entries()].map(([month, items])=>`<h4 class="payment-month-title">${escapeHTML(monthLabel(month))} · ${items.length} pending · ₹${items.reduce((sum, payment)=>sum + Number(payment.amount || 0), 0).toFixed(0)}</h4>${items.map(renderPayment).join('')}`).join('') : '<div class="empty">No upcoming debits scheduled.</div>'}</section>`
-  ].join('');
-
-  document.getElementById('totalCount').textContent = payments.length;
-  document.getElementById('totalMonthly').textContent = '₹' + totalMonthly.toFixed(0);
-  document.getElementById('dueSoon').textContent = dueSoonCount;
+  document.getElementById('paymentsListTitle').textContent = `Your Auto-Debits · ${monthTitle}`;
+  if(isPastMonth){
+    container.innerHTML = paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments were marked done in this month.', true) +
+      paymentGroup(`Unpaid in ${monthTitle}`, pendingPayments, 'No unpaid debits in this month.', false);
+  } else if(isCurrentMonth){
+    container.innerHTML = paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments marked done yet this month.', true) +
+      paymentGroup(`Pending in ${monthTitle}`, pendingPayments, 'No pending debits this month.', false);
+  } else {
+    container.innerHTML = paymentGroup(`Scheduled for ${monthTitle}`, pendingPayments, 'No debits are scheduled for this month.', false);
+  }
 }
 
 document.getElementById('payType').addEventListener('change', syncTypeFields);
 document.getElementById('previousMonth').addEventListener('click', ()=>{
   calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
-  renderCalendar();
+  render();
 });
 document.getElementById('nextMonth').addEventListener('click', ()=>{
   calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
-  renderCalendar();
+  render();
 });
 
 syncTypeFields();
