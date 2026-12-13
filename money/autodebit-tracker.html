@@ -34,6 +34,8 @@
   .bank-total:last-child{border-bottom:none;}
   .bank-name{overflow-wrap:anywhere;}
   .bank-amount{font-weight:700;white-space:nowrap;}
+  .bank-total-amounts{text-align:right;}
+  .bank-pending{display:block;color:var(--sub);font-size:10px;margin-top:3px;}
   .pay-details{border-bottom:1px solid #334155;padding:12px 0;}
   .pay-details:last-child{border-bottom:none;}
   .payment-group{margin-top:16px;}
@@ -70,6 +72,19 @@
   .calendar-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;}
   .calendar-head h2{font-size:16px;margin:0;}
   .calendar-nav{border:1px solid #334155;border-radius:8px;background:#0f172a;color:var(--txt);padding:7px 10px;cursor:pointer;}
+  .calendar-month-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;}
+  .calendar-month-summary>div{background:#0f172a;border-radius:8px;padding:9px;text-align:center;}
+  .calendar-month-summary strong{display:block;font-size:15px;}
+  .calendar-month-summary span{font-size:10px;color:var(--sub);}
+  .calendar-payment-list{margin-top:12px;padding:10px;border-radius:8px;background:#0f172a;}
+  .calendar-payment-list h3{margin:0 0 6px;font-size:13px;}
+  .calendar-payment{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #334155;font-size:12px;}
+  .calendar-payment:last-child{border-bottom:0;}
+  .calendar-payment-name{min-width:0;overflow-wrap:anywhere;}
+  .calendar-payment-meta{display:block;color:var(--sub);font-size:10px;margin-top:2px;}
+  .calendar-payment-amount{font-weight:700;white-space:nowrap;}
+  .calendar-payment-actions{display:flex;align-items:center;gap:3px;flex:none;}
+  .calendar-payment-actions button{padding:3px;font-size:11px;}
   .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;}
   .calendar-weekday,.calendar-day{min-width:0;padding:5px 3px;}
   .calendar-weekday{text-align:center;color:var(--sub);font-size:10px;}
@@ -128,7 +143,9 @@
       <h2 id="calendarMonth"></h2>
       <button class="calendar-nav" id="nextMonth" aria-label="Next month">›</button>
     </div>
+    <div class="calendar-month-summary" id="calendarMonthSummary" aria-live="polite"></div>
     <div class="calendar-grid" id="paymentsCalendar"></div>
+    <div class="calendar-payment-list" id="calendarPaymentList"></div>
     <div class="calendar-details" id="calendarDetails" aria-live="polite"></div>
     <div class="calendar-legend">
       <span><i class="legend-dot" style="background:var(--acc);"></i>Paid</span>
@@ -453,6 +470,32 @@ function renderCalendar(){
   const year = calendarMonth.getFullYear();
   const month = calendarMonth.getMonth();
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  let paidForMonth = 0;
+  let pendingForMonth = 0;
+  payments.forEach(payment=>{
+    paidForMonth += historyRecords(payment)
+      .filter(record=>record.dueDate && record.dueDate.slice(0, 7) === monthKey)
+      .reduce((sum, record)=>sum + Number(record.amount || 0), 0);
+    if(payment.dueDate && payment.dueDate.slice(0, 7) === monthKey){
+      pendingForMonth += Number(payment.amount || 0);
+    }
+  });
+  const monthLabel = calendarMonth.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  const pendingPayments = payments
+    .filter(payment=>payment.dueDate && payment.dueDate.slice(0, 7) === monthKey)
+    .sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
+  document.getElementById('calendarMonthSummary').innerHTML = `
+    <div><strong>₹${paidForMonth.toFixed(0)}</strong><span>Paid</span></div>
+    <div><strong>₹${pendingForMonth.toFixed(0)}</strong><span>Pending</span></div>
+    <div><strong>₹${(paidForMonth + pendingForMonth).toFixed(0)}</strong><span>Total contributions</span></div>
+  `;
+  document.getElementById('calendarPaymentList').innerHTML = `
+    <h3>Pending payments · ${escapeHTML(monthLabel)}</h3>
+    ${pendingPayments.length ? pendingPayments.map(payment=>{
+      const dueDate = new Date(`${payment.dueDate}T00:00:00`).toLocaleDateString(undefined, {day:'numeric', month:'short'});
+      return `<div class="calendar-payment"><span class="calendar-payment-name">${escapeHTML(payment.name)}<span class="calendar-payment-meta">${escapeHTML(payment.type)} · Due ${escapeHTML(dueDate)}</span></span><span class="calendar-payment-amount">₹${Number(payment.amount || 0).toFixed(0)}</span><span class="calendar-payment-actions"><button class="del" style="color:var(--acc);" aria-label="Mark ${escapeHTML(payment.name)} done" onclick="markDone(${payment.id})">Done</button><button class="edit-button" aria-label="Edit ${escapeHTML(payment.name)}" onclick="editPayment(${payment.id})">✎</button><button class="del" aria-label="Remove ${escapeHTML(payment.name)}" onclick="removePayment(${payment.id})">✕</button></span></div>`;
+    }).join('') : '<div class="summary-note">No pending payments scheduled for this month.</div>'}
+  `;
   const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   calendarEventsByDate = {};
@@ -497,7 +540,7 @@ function renderCalendar(){
     const isToday = dateString === todayString;
     return `<div class="calendar-day${isToday ? ' today' : ''}"><div class="calendar-date">${day}</div><div class="calendar-dots">${dots}</div></div>`;
   }).join('');
-  document.getElementById('calendarMonth').textContent = calendarMonth.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  document.getElementById('calendarMonth').textContent = monthLabel;
   document.getElementById('paymentsCalendar').innerHTML = headings + blanks + days;
   if(selectedCalendarDate && selectedCalendarDate.slice(0, 7) === monthKey && calendarEventsByDate[selectedCalendarDate]){
     showCalendarDetails(selectedCalendarDate);
@@ -510,6 +553,7 @@ function renderCalendar(){
 function render(){
   const container = document.getElementById('paymentsList');
   const bankTotals = {};
+  const bankPending = {};
   const typeTotals = {};
   const methodTotals = { Automated:0, Manual:0 };
   const today = new Date();
@@ -519,6 +563,9 @@ function render(){
   payments.forEach(p=>{
     const bank = p.account || 'Bank not specified';
     bankTotals[bank] = (bankTotals[bank] || 0) + p.amount / p.freq;
+    if(p.dueDate && p.dueDate.slice(0, 7) === thisMonth){
+      bankPending[bank] = (bankPending[bank] || 0) + Number(p.amount || 0);
+    }
     typeTotals[p.type] = (typeTotals[p.type] || 0) + p.amount / p.freq;
     const method = p.method === 'Manual' ? 'Manual' : 'Automated';
     methodTotals[method] += p.amount / p.freq;
@@ -528,7 +575,7 @@ function render(){
   });
   document.getElementById('bankTotals').innerHTML = Object.entries(bankTotals).length
     ? Object.entries(bankTotals).sort((a,b)=>a[0].localeCompare(b[0])).map(([bank, amount])=>
-        `<div class="bank-total"><span class="bank-name">${bank}</span><span class="bank-amount">₹${amount.toFixed(0)}/mo</span></div>`
+        `<div class="bank-total"><span class="bank-name">${escapeHTML(bank)}</span><span class="bank-total-amounts"><span class="bank-amount">₹${amount.toFixed(0)}/mo</span><span class="bank-pending">₹${(bankPending[bank] || 0).toFixed(0)} pending / ₹${amount.toFixed(0)} monthly</span></span></div>`
       ).join('')
     : '<div class="empty">Add auto-debits to see the amount to keep in each bank.</div>';
   document.getElementById('typeTotals').innerHTML = Object.entries(typeTotals).length
@@ -559,7 +606,6 @@ function render(){
   let totalMonthly = 0, dueSoonCount = 0;
   const sorted = [...payments].sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate));
 
-  const monthBuckets = new Map();
   const overdue = [];
   const currentMonthPayments = [];
   sorted.forEach(payment=>{
@@ -568,8 +614,6 @@ function render(){
       overdue.push(payment);
     } else if(dueMonth === thisMonth){
       currentMonthPayments.push(payment);
-    } else {
-      monthBuckets.set(dueMonth, [...(monthBuckets.get(dueMonth) || []), payment]);
     }
   });
 
@@ -624,8 +668,7 @@ function render(){
   const currentMonthLabel = monthLabel(thisMonth);
   container.innerHTML = [
     overdue.length ? paymentGroup('Overdue from previous months', overdue, '') : '',
-    paymentGroup(`This Month · ${currentMonthLabel}`, currentMonthPayments, 'No pending debits this month.'),
-    `<section class="payment-group"><h3 class="payment-group-title">Upcoming Months</h3>${monthBuckets.size ? [...monthBuckets.entries()].map(([month, items])=>`<h4 class="payment-month-title">${escapeHTML(monthLabel(month))} · ${items.length} pending · ₹${items.reduce((sum, payment)=>sum + Number(payment.amount || 0), 0).toFixed(0)}</h4>${items.map(renderPayment).join('')}`).join('') : '<div class="empty">No upcoming debits scheduled.</div>'}</section>`
+    paymentGroup(`This Month · ${currentMonthLabel}`, currentMonthPayments, 'No pending debits this month.')
   ].join('');
 
   document.getElementById('totalCount').textContent = payments.length;
