@@ -77,6 +77,11 @@ label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;white-spac
 .psum b{color:var(--text)}
 .warn{color:var(--coral)}
 .mlab{font-size:11.5px;margin-bottom:3px}
+.linked-months{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.linked-month{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px;font-size:11px;color:var(--mut)}
+.linked-month b{display:block;color:var(--text);font-size:12px}
+.storage-error{display:none;margin:0 0 12px;padding:10px 12px;border:1px solid var(--coral);border-radius:10px;color:var(--coral);background:rgba(255,140,112,.08);font-size:13px}
+.storage-error.show{display:block}
 
 .btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;font-size:13.5px}
 .btn.mint{border-color:var(--mint);color:var(--mint)}
@@ -100,6 +105,7 @@ label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;white-spac
 <a href="../index.html">← Little Lab</a>
 <h1>SSY contributions</h1>
 <p class="tag">Sukanya Samriddhi account tracker. Saved only in this browser.</p>
+<div class="storage-error" id="storageError" role="alert"></div>
 
 <div class="summary">
   <div class="stat"><div class="k">Accounts</div><div class="v" data-role="s-kids">0</div></div>
@@ -119,6 +125,7 @@ var KEY='ssy_contributions_v1';
 var MON=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
 var MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 var S={kids:[]};
+var storageBlocked=false;
 var $list=document.getElementById('list');
 
 function uid(){return Math.random().toString(36).slice(2,9);}
@@ -156,10 +163,43 @@ function monthLabel(fy,i){
 function currentFY(){var t=new Date();return t.getMonth()>=3?t.getFullYear():t.getFullYear()-1;}
 
 /* ---------- state ---------- */
-function load(){
-  try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.kids))S=o;}}catch(e){}
+function validateState(o){
+  if(!o||!Array.isArray(o.kids))throw new Error('Expected an SSY accounts list.');
+  o.kids.forEach(function(k){
+    if(!k||typeof k.id!=='string'||!Array.isArray(k.years))throw new Error('An SSY account record is invalid.');
+    k.years.forEach(function(y){
+      if(!y||typeof y!=='object'||(y.linkedContributions!==undefined&&!Array.isArray(y.linkedContributions))){
+        throw new Error('An SSY financial year record is invalid.');
+      }
+      (y.linkedContributions||[]).forEach(function(record){
+        var m=record&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(record.dueDate||'');
+        var d=m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])):null;
+        if(!record||typeof record.sourceKey!=='string'||!record.sourceKey||!m||
+          d.getUTCFullYear()!==+m[1]||d.getUTCMonth()!==+m[2]-1||d.getUTCDate()!==+m[3]||
+          record.amount===null||record.amount===''||!isFinite(Number(record.amount))||Number(record.amount)<0){
+          throw new Error('A linked SSY contribution record is invalid.');
+        }
+      });
+    });
+  });
+  return o;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function showStorageError(message){
+  var e=document.getElementById('storageError');
+  e.textContent=message;
+  e.classList.add('show');
+}
+function load(){
+  try{
+    var r=localStorage.getItem(KEY);
+    if(r)S=validateState(JSON.parse(r));
+  }catch(e){storageBlocked=true;showStorageError('Could not read SSY data. No changes will be saved until the stored data is repaired: '+e.message);}
+}
+function save(){
+  if(storageBlocked)return false;
+  try{localStorage.setItem(KEY,JSON.stringify(S));return true;}
+  catch(e){showStorageError('Could not save SSY data: '+e.message);return false;}
+}
 function kidById(id){return S.kids.filter(function(k){return k.id===id;})[0];}
 function yearById(k,id){return k.years.filter(function(y){return y.id===id;})[0];}
 function newKid(){return {id:uid(),name:'',dob:'',open:'',opening:'',collapsed:false,detOpen:true,years:[]};}
@@ -180,9 +220,25 @@ function sorted(k){
 
 /* ---------- calc ---------- */
 function principal(y){
-  if(y.mode==='each')return (y.months||[]).reduce(function(s,v){return s+num(v);},0);
-  var n=has(y.n)?Math.max(0,Math.min(12,parseInt(y.n,10))):12;
-  return num(y.same)*n;
+  var manual=y.mode==='each'?(y.months||[]).reduce(function(s,v){return s+num(v);},0):num(y.same)*(has(y.n)?Math.max(0,Math.min(12,parseInt(y.n,10))):12);
+  return manual+linkedTotal(y);
+}
+function linkedMonthTotals(y){
+  var totals=[0,0,0,0,0,0,0,0,0,0,0,0];
+  (y.linkedContributions||[]).forEach(function(record){
+    var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(record.dueDate||'');
+    if(!m)return;
+    var month=+m[2],i=(month+8)%12;
+    if(i>=0&&i<12)totals[i]+=num(record.amount);
+  });
+  return totals;
+}
+function linkedTotal(y){
+  return (y.linkedContributions||[]).reduce(function(s,record){return s+num(record.amount);},0);
+}
+function manualMonth(y,i){
+  if(y.mode==='each')return num((y.months||[])[i]);
+  return num(y.same);
 }
 function calcKid(k){
   var prev=num(k.opening),rows={},totP=0,totI=0;
@@ -229,6 +285,16 @@ function yearHTML(y){
     }else{
       h+='<div class="grid2">'+field('Amount per month (₹)','same',y.same,numAttr())+
         field('Months contributed','n',y.n,'type="number" inputmode="numeric" min="0" max="12" step="1"','12')+'</div>';
+    }
+    if((y.linkedContributions||[]).length){
+      var linked=linkedMonthTotals(y);
+      h+='<div class="sect">Linked auto-debits by month</div><div class="linked-months">';
+      for(var j=0;j<12;j++){
+        var total=linked[j]+(y.mode==='each'?manualMonth(y,j):0);
+        h+='<div class="linked-month">'+monthLabel(y.fy,j)+'<b>Linked <span data-role="linked-'+j+'">'+inr(linked[j])+'</span></b>'+
+          (y.mode==='each'?'Total <span data-role="combined-'+j+'">'+inr(total)+'</span>':'')+'</div>';
+      }
+      h+='</div><div class="hint">Linked records are separate from the manual contribution fields above.</div>';
     }
     h+='<div class="psum" data-role="yr-psum"></div>'+
       '<div class="row"><button class="btn delyr" data-act="del-year" data-key="y'+y.id+'">Delete FY</button></div></div>';
@@ -290,9 +356,17 @@ function update(){
       setRole(ye,'yr-r',has(y.rate)?num(y.rate)+'%':'—');
       var b=ye.querySelector('[data-f="balance"]');if(b)b.placeholder='auto: '+inr(r.auto);
       var ps=ye.querySelector('[data-role="yr-psum"]');
+      if((y.linkedContributions||[]).length){
+        var linkedMonths=linkedMonthTotals(y);
+        for(var mi=0;mi<12;mi++){
+          setRole(ye,'linked-'+mi,inr(linkedMonths[mi]));
+          if(y.mode==='each')setRole(ye,'combined-'+mi,inr(linkedMonths[mi]+manualMonth(y,mi)));
+        }
+      }
       if(ps){
         var n=y.mode==='each'?(y.months||[]).filter(has).length:(has(y.n)?parseInt(y.n,10):12);
         ps.innerHTML='Principal this FY: <b>'+inr(r.p)+'</b>'+(y.mode==='each'?' over '+n+' month'+(n===1?'':'s'):(num(y.same)?' ('+inr(num(y.same))+' × '+n+')':''))+
+          (linkedTotal(y)?'<div>Linked auto-debits: <b>'+inr(linkedTotal(y))+'</b></div>':'')+
           (r.p>150000?'<div class="warn">Above the ₹1,50,000 yearly limit.</div>':'');
       }
     });
@@ -370,6 +444,21 @@ document.addEventListener('input',function(e){
 /* re-sort years and refresh month labels once FY is committed (on blur) */
 document.addEventListener('change',function(e){
   if(e.target.dataset&&e.target.dataset.f==='fy'){render();}
+});
+
+window.addEventListener('storage',function(e){
+  if(e.key!==KEY)return;
+  try{
+    S=e.newValue?validateState(JSON.parse(e.newValue)):{kids:[]};
+    storageBlocked=false;
+    var error=document.getElementById('storageError');
+    error.textContent='';
+    error.classList.remove('show');
+    render();
+  }catch(error){
+    storageBlocked=true;
+    showStorageError('Could not read updated SSY data. No changes will be saved until the stored data is repaired: '+error.message);
+  }
 });
 
 load();render();
