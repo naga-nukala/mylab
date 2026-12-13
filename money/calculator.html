@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calculator · Little Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1412">
+<style>
+  :root{
+    --bg:#0f1412; --panel:#171e1b; --key:#1f2824; --key-hi:#2a3530;
+    --line:#2a3530; --text:#e8f0ec; --muted:#8a9a93;
+    --mint:#a7e8c5; --coral:#ff8c70;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+  main{max-width:420px;margin:0 auto;padding:16px}
+  h1{font-size:18px;font-weight:600;margin:4px 0 14px;color:var(--mint)}
+  .display{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:14px 16px;margin-bottom:12px;text-align:right;min-height:112px;
+    display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+  .expr{font-family:var(--mono);font-size:20px;color:var(--muted);
+    overflow-x:auto;white-space:nowrap;min-height:26px}
+  .result{font-family:var(--mono);font-size:38px;font-weight:600;color:var(--mint);
+    overflow-x:auto;white-space:nowrap;min-height:46px}
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .keys button{font:600 22px var(--mono);color:var(--text);background:var(--key);
+    border:1px solid var(--line);border-radius:14px;padding:0;height:60px;cursor:pointer;
+    touch-action:manipulation;transition:background .08s,transform .08s}
+  .keys button:active{transform:scale(.96);background:var(--key-hi)}
+  .keys button.op{color:var(--mint)}
+  .keys button.fn{color:var(--coral)}
+  .keys button.eq{background:var(--mint);color:#0f1412;border-color:var(--mint)}
+  button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+  @media (hover:hover) and (pointer:fine){
+    .keys button:hover{background:var(--key-hi)}
+    .keys button.eq:hover{background:#bdf0d3}
+    .row button:hover{border-color:var(--mint)}
+  }
+  .summary{display:flex;justify-content:space-between;align-items:center;
+    margin:22px 0 8px;padding:10px 14px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;font-size:14px}
+  .summary b{color:var(--mint)}
+  .link{background:none;border:0;color:var(--coral);font:600 13px system-ui;cursor:pointer;padding:6px 4px}
+  .link[hidden]{display:none}
+  .row{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:10px 14px;margin-bottom:8px}
+  .row .e{font-family:var(--mono);font-size:14px;color:var(--muted);word-break:break-all}
+  .row .r{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--mint);word-break:break-all}
+  .row .meta{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+  .row .d{font-size:12px;color:var(--muted)}
+  .row .acts{display:flex;gap:6px}
+  .row .acts button{font:600 12px system-ui;color:var(--text);background:var(--key);
+    border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+  .row .acts button.del{color:var(--coral)}
+  .row .acts button.armed{background:var(--coral);color:#0f1412;border-color:var(--coral)}
+  .empty{color:var(--muted);font-size:14px;text-align:center;padding:18px 0}
+  .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0));
+    transform:translate(-50%,20px);background:var(--mint);color:#0f1412;font-weight:600;
+    font-size:14px;padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;z-index:10}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Calculator</h1>
+
+  <div class="display" aria-live="polite">
+    <div class="expr" id="expr"></div>
+    <div class="result" id="result">0</div>
+  </div>
+
+  <div class="keys" id="keys">
+    <button class="fn" data-k="C">C</button>
+    <button class="fn" data-k="BK" aria-label="Backspace">⌫</button>
+    <button class="op" data-k="%">%</button>
+    <button class="op" data-k="/">÷</button>
+
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+    <button class="op" data-k="*">×</button>
+
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+    <button class="op" data-k="-">−</button>
+
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+    <button class="op" data-k="+">+</button>
+
+    <button class="op" data-k="NEG">±</button>
+    <button data-k="0">0</button>
+    <button data-k=".">.</button>
+    <button class="eq" data-k="=">=</button>
+  </div>
+
+  <div class="summary">
+    <span>History · <b id="count">0</b> of 10 saved</span>
+    <button class="link" id="clearAll" hidden>Clear all</button>
+  </div>
+  <div id="list"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  var KEY='as_calculator_v1', MAX=10;
+  var state={expr:'',history:[]}, justEval=false;
+  var $=function(id){return document.getElementById(id)};
+  var exprEl=$('expr'), resEl=$('result'), listEl=$('list'),
+      countEl=$('count'), clearBtn=$('clearAll'), toastEl=$('toast');
+
+  /* ---------- storage ---------- */
+  function load(){
+    try{
+      var s=JSON.parse(localStorage.getItem(KEY)||'null');
+      if(s&&Array.isArray(s.history)){
+        state.history=s.history.slice(0,MAX);
+        state.expr=typeof s.expr==='string'?s.expr:'';
+      }
+    }catch(e){}
+  }
+  function save(){
+    try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  }
+
+  /* ---------- formatting ---------- */
+  var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function fmtDate(ts){
+    var d=new Date(ts), p=function(n){return n<10?'0'+n:''+n};
+    return d.getDate()+'th '+MON[d.getMonth()]+' '+d.getFullYear()+', '+p(d.getHours())+':'+p(d.getMinutes());
+  }
+  function fmtNumStr(s){
+    var parts=s.split('.'), neg=parts[0].charAt(0)==='-';
+    var intPart=parts[0].replace('-','')||'0';
+    var out=Number(intPart).toLocaleString('en-IN',{maximumFractionDigits:0});
+    if(intPart.length>15) out=intPart; // avoid precision loss on very long input
+    if(neg) out='-'+out;
+    if(parts.length>1) out+='.'+parts[1];
+    return out;
+  }
+  function fmtExpr(e){
+    return e.replace(/\d+(\.\d*)?|\.\d+/g,function(m){return fmtNumStr(m)})
+            .replace(/\*/g,' × ').replace(/\//g,' ÷ ')
+            .replace(/\+/g,' + ').replace(/(\d|%)-/g,'$1 − ').replace(/^-/,'−')
+            .replace(/([×÷+] )-/g,'$1−');
+  }
+  function fmtResult(n){
+    if(!isFinite(n)) return null;
+    return n.toLocaleString('en-IN',{maximumFractionDigits:10});
+  }
+
+  /* ---------- safe evaluator (no eval) ---------- */
+  function evaluate(e){
+    e=e.replace(/[+\-*/]+$/,'');
+    if(!e) return null;
+    var re=/(\d+\.?\d*|\.\d+)(%*)|([+\-*/])/g, m, toks=[], prevOp=true;
+    var pos=0;
+    while((m=re.exec(e))){
+      if(m.index!==pos) return null;
+      pos=re.lastIndex;
+      if(m[1]!==undefined){
+        var v=parseFloat(m[1]);
+        for(var i=0;i<m[2].length;i++) v/=100;
+        toks.push(v); prevOp=false;
+      }else{
+        if(prevOp){
+          if(m[3]==='-'){toks.push('u');continue}
+          return null;
+        }
+        toks.push(m[3]); prevOp=true;
+      }
+    }
+    if(pos!==e.length) return null;
+    // apply unary minus
+    var t=[];
+    for(var j=0;j<toks.length;j++){
+      if(toks[j]==='u'){ var neg=1; while(toks[j]==='u'){neg=-neg;j++}
+        if(typeof toks[j]!=='number') return null; t.push(neg*toks[j]);
+      }else t.push(toks[j]);
+    }
+    // pass 1: * /
+    var a=[t[0]];
+    for(var k=1;k<t.length;k+=2){
+      var op=t[k], r=t[k+1];
+      if(typeof r!=='number') return null;
+      if(op==='*') a[a.length-1]*=r;
+      else if(op==='/') a[a.length-1]/=r;
+      else a.push(op,r);
+    }
+    // pass 2: + -
+    var res=a[0];
+    for(var q=1;q<a.length;q+=2) res=a[q]==='+'?res+a[q+1]:res-a[q+1];
+    return parseFloat(res.toPrecision(12));
+  }
+
+  /* ---------- input handling ---------- */
+  function lastNum(){ var m=state.expr.match(/(\d*\.?\d*)%*$/); return m?m[1]:'' }
+  function press(k){
+    var e=state.expr;
+    if(/^[0-9]$/.test(k)){
+      if(justEval){e='';justEval=false}
+      if(/%$/.test(e)) return;
+      var ln=(e.match(/(\d*\.?\d*)$/)||[''])[0];
+      if(ln==='0') e=e.slice(0,-1);
+      e+=k;
+    }else if(k==='.'){
+      if(justEval){e='';justEval=false}
+      if(/%$/.test(e)) return;
+      var cur=(e.match(/(\d*\.?\d*)$/)||[''])[0];
+      if(cur.indexOf('.')>-1) return;
+      e+=cur===''?'0.':'.';
+    }else if(k==='+'||k==='-'||k==='*'||k==='/'){
+      justEval=false;
+      if(e===''){ if(k==='-') e='-'; else return }
+      else if(e==='-') return;
+      else if(/[+\-*/]$/.test(e)){
+        if(k==='-'&&/[*/]$/.test(e)) e+='-';
+        else e=e.replace(/[+\-*/]+$/,'')+k;
+      }else e+=k;
+    }else if(k==='%'){
+      justEval=false;
+      if(/[\d.]$/.test(e)&&!/\.$/.test(e)||/%$/.test(e)) e+='%';
+    }else if(k==='NEG'){
+      justEval=false;
+      var m=e.match(/^(.*?)(-?)(\d*\.?\d+%*|\d+\.)$/);
+      if(!m) return;
+      var before=m[1], sign=m[2], num=m[3], atStart=(before===''||/[+\-*/]$/.test(before));
+      if(sign==='-') e=before+(atStart?'':'+')+num;
+      else if(atStart) e=before+'-'+num;
+      else return;
+    }else if(k==='BK'){
+      if(justEval){e='';justEval=false}
+      else e=e.slice(0,-1);
+    }else if(k==='C'){
+      e='';justEval=false;
+    }else if(k==='='){
+      equals(); return;
+    }
+    state.expr=e;
+    save(); renderDisplay();
+  }
+
+  function equals(){
+    var e=state.expr.replace(/[+\-*/]+$/,'');
+    if(!e||/^-?[\d.]+$/.test(e)&&!/%/.test(e)) return; // nothing to calculate
+    var r=evaluate(e);
+    if(r===null||!isFinite(r)){ toast('Cannot calculate that'); return }
+    state.history.unshift({id:Date.now()+Math.random().toString(36).slice(2,6),
+      expr:e,result:r,ts:Date.now()});
+    state.history=state.history.slice(0,MAX);
+    state.expr=String(r); justEval=true;
+    save(); renderDisplay(); renderList();
+  }
+
+  /* ---------- rendering ---------- */
+  function renderDisplay(){
+    exprEl.textContent=justEval?'':fmtExpr(state.expr);
+    var r=justEval?evaluate(state.expr):evaluate(state.expr);
+    var show;
+    if(state.expr===''||r===null) show=justEval?fmtExpr(state.expr):(state.expr===''?'0':resEl.dataset.last||'0');
+    else show=fmtResult(r)||'Error';
+    if(r!==null) resEl.dataset.last=show;
+    else if(state.expr==='') resEl.dataset.last='0';
+    resEl.textContent=show;
+    exprEl.scrollLeft=exprEl.scrollWidth;
+  }
+
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+  function renderList(){
+    countEl.textContent=state.history.length;
+    clearBtn.hidden=state.history.length===0;
+    clearBtn.textContent='Clear all'; clearBtn.classList.remove('armed');
+    if(!state.history.length){
+      listEl.innerHTML='<div class="empty">Your last 10 calculations show up here.</div>';
+      return;
+    }
+    listEl.innerHTML=state.history.map(function(h,i){
+      return '<div class="row" data-index="'+i+'" data-id="'+esc(h.id)+'">'+
+        '<div class="e">'+esc(fmtExpr(h.expr))+' =</div>'+
+        '<div class="r">'+esc(fmtResult(h.result))+'</div>'+
+        '<div class="meta"><span class="d">'+fmtDate(h.ts)+'</span>'+
+        '<span class="acts"><button data-act="edit">Edit</button>'+
+        '<button class="del" data-act="del">Delete</button></span></div></div>';
+    }).join('');
+  }
+
+  var toastT;
+  function toast(msg){
+    toastEl.textContent=msg; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT=setTimeout(function(){toastEl.classList.remove('show')},1800);
+  }
+
+  /* ---------- tap-twice confirm ---------- */
+  function arm(btn,idle,armedText,onConfirm){
+    if(btn.dataset.armed==='1'){
+      clearTimeout(btn._t); btn.dataset.armed='0'; onConfirm(); return;
+    }
+    btn.dataset.armed='1'; btn.textContent=armedText; btn.classList.add('armed');
+    btn._t=setTimeout(function(){
+      btn.dataset.armed='0'; btn.textContent=idle; btn.classList.remove('armed');
+    },2500);
+  }
+
+  /* ---------- events (delegation) ---------- */
+  $('keys').addEventListener('click',function(ev){
+    var b=ev.target.closest('button[data-k]'); if(b) press(b.dataset.k);
+  });
+
+  listEl.addEventListener('click',function(ev){
+    var b=ev.target.closest('button[data-act]'); if(!b) return;
+    var row=b.closest('.row'); var i=+row.dataset.index; var h=state.history[i];
+    if(!h) return;
+    if(b.dataset.act==='edit'){
+      state.expr=h.expr; justEval=false; save(); renderDisplay();
+      window.scrollTo({top:0,behavior:'smooth'}); toast('Loaded into calculator');
+    }else if(b.dataset.act==='del'){
+      arm(b,'Delete','Tap again',function(){
+        state.history.splice(i,1); save(); renderList(); toast('Deleted');
+      });
+    }
+  });
+
+  clearBtn.addEventListener('click',function(){
+    arm(clearBtn,'Clear all','Tap again',function(){
+      state.history=[]; save(); renderList(); toast('History cleared');
+    });
+  });
+
+  document.addEventListener('keydown',function(ev){
+    if(ev.ctrlKey||ev.metaKey||ev.altKey) return;
+    var k=ev.key, map={'Enter':'=','=':'=','Backspace':'BK','Escape':'C','Delete':'C','x':'*','X':'*'};
+    if(/^[0-9.+\-*/%]$/.test(k)) press(k);
+    else if(map[k]){ ev.preventDefault(); press(map[k]); }
+  });
+
+  /* ---------- init ---------- */
+  load(); renderDisplay(); renderList();
+})();
+</script>
+</body>
+</html>
