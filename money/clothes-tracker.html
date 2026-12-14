@@ -94,8 +94,8 @@
   details.coll summary{font-weight:700;font-size:14px;cursor:pointer;}
   details.coll[open] > summary{margin-bottom:10px;}
   .userbar .row{align-items:center;margin-bottom:8px;}
-  .urow{display:flex;gap:6px;margin-bottom:6px;}
-  .urow input{flex:1;}
+  .urow{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;}
+  .urow input{flex:1 1 110px;min-width:90px;}
   .urow select{width:auto;padding:8px 6px;font-size:12px;}
   .urow button,.addu{padding:8px 12px;border-radius:8px;border:1px solid #475569;background:transparent;color:var(--txt);font-size:12px;}
   .urow button.confirming{background:var(--bad);border-color:var(--bad);color:#fff;}
@@ -131,7 +131,7 @@
     <details class="coll" id="userMgr">
       <summary>👥 Manage users</summary>
       <div id="userList"></div>
-      <div class="urow"><input type="text" id="newUser" placeholder="New member name" maxlength="20"><select id="newGender"><option>Male</option><option>Female</option></select><button type="button" class="addu" id="addUserBtn">Add</button></div>
+      <div class="urow"><input type="text" id="newUser" placeholder="New member name" maxlength="20"><select id="newGender"><option>Male</option><option>Female</option></select><select id="newRole"><option value="Working">Working</option><option value="Student">School student</option><option value="College">College student</option><option value="Homemaker">Homemaker</option></select><button type="button" class="addu" id="addUserBtn">Add</button></div>
       <div class="err" id="userErr" role="alert"></div>
     </details>
   </div>
@@ -243,6 +243,12 @@ const BOTTOMS = ['Pant','Shorts','Dhoti','Leggings','Skirt','Churidar'];
 const TOPS = ['Shirt','T Shirt','Top','Kurti'];
 const curUser = () => state.users.find(u => u.id === state.currentUser) || state.users[0];
 const isFemale = () => curUser().gender === 'Female';
+const role = () => curUser().role || 'Working';
+// Students see "School" instead of "Office"; homemakers don't get Office unless they already have items there
+const ROLES = [['Working','Working'],['Student','School student'],['College','College student'],['Homemaker','Homemaker']];
+const roleName = r => (ROLES.find(x=>x[0]===r) || [r,r])[1];
+const catLabel = c => c !== 'Office' ? c : role() === 'Student' ? 'School' : role() === 'College' ? 'College' : c;
+const visibleCats = () => CATS.filter(c => !(c === 'Office' && role() === 'Homemaker' && !mine().some(i => i.category === 'Office')));
 const defaultType = () => ({'Foot Wear':'Formal Shoes','Lunch Boxes':'Lunch Box'})[state.currentCat]
   || (state.currentCat === 'Under Garments' ? (isFemale() ? 'Bra' : 'Banian') : (isFemale() ? 'Kurti' : 'Pant'));
 const mine = () => state.items.filter(i => i.userId === state.currentUser);
@@ -282,7 +288,7 @@ if(!CATS.includes(state.currentCat)) state.currentCat = CATS[0];
 if(!Array.isArray(state.users) || !state.users.length){ state.users = [{ id: uid(), name: 'Me' }]; state.currentUser = state.users[0].id; }
 state.items.forEach(i => { if(!i.userId) i.userId = state.users[0].id; });
 if(!state.users.some(u => u.id === state.currentUser)) state.currentUser = state.users[0].id;
-state.users.forEach(u => { if(!u.gender) u.gender = 'Male'; });
+state.users.forEach(u => { if(!u.gender) u.gender = 'Male'; if(!u.role) u.role = 'Working'; });
 
 function save(){
   state.updated = new Date().toISOString();
@@ -340,9 +346,9 @@ $('iPhotoRemoveBtn').addEventListener('click', () => { pendingPhoto = null; setP
 // ---- Tabs ----
 const tabsEl = $('tabs');
 function renderTabs(){
-  tabsEl.innerHTML = CATS.map(c => {
+  tabsEl.innerHTML = visibleCats().map(c => {
     const n = mine().filter(i=>i.category===c).length;
-    return `<button class="tab${c===state.currentCat?' active':''}" data-cat="${esc(c)}">${esc(c)}<span class="cnt">${n}</span></button>`;
+    return `<button class="tab${c===state.currentCat?' active':''}" data-cat="${esc(c)}">${esc(catLabel(c))}<span class="cnt">${n}</span></button>`;
   }).join('');
 }
 tabsEl.addEventListener('click', e => {
@@ -406,7 +412,7 @@ function retireInfo(it){
 
 function itemCardHTML(it, inGroup){
   const ri = retireInfo(it);
-  const moveOpts = CATS.filter(c=>c!==it.category).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const moveOpts = visibleCats().filter(c=>c!==it.category).map(c=>`<option value="${esc(c)}">${esc(catLabel(c))}</option>`).join('');
   return `<div class="item-card" data-id="${it.id}">
     <div class="item-head"><span class="grip" title="Drag to pair">⠿</span>
     <div class="item-actions">
@@ -420,7 +426,7 @@ function itemCardHTML(it, inGroup){
     <div class="item-color">${esc(it.color)}</div>
     <div class="item-meta">
       ${fmtMonth(it.bought)}${it.shop ? ' · ' + esc(it.shop) : ''}<br>
-      ${it.life!=null ? it.life + ' yr life' : 'No life span set'}${ri.text ? ' · <span class="'+ri.cls+'">'+ri.text+'</span>' : ''}${it.category===PAST_CAT && it.fromCat ? '<br>From ' + esc(it.fromCat) : ''}
+      ${it.life!=null ? it.life + ' yr life' : 'No life span set'}${ri.text ? ' · <span class="'+ri.cls+'">'+ri.text+'</span>' : ''}${it.category===PAST_CAT && it.fromCat ? '<br>From ' + esc(catLabel(it.fromCat)) : ''}
     </div>
     <div class="item-price">${fmt(it.price)}</div>
     ${!inGroup ? `<select class="move-select" data-act="movesingle" data-id="${it.id}"><option value="">Move to tab…</option>${moveOpts}</select>` : ''}
@@ -441,7 +447,7 @@ function renderPairsAndUnpaired(){
       const g = groups[gid];
       const total = g.reduce((s,i)=>s+i.price,0);
       const best = g.some(i=>i.bestPair);
-      const moveOpts = CATS.filter(c=>c!==state.currentCat).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      const moveOpts = visibleCats().filter(c=>c!==state.currentCat).map(c=>`<option value="${esc(c)}">${esc(catLabel(c))}</option>`).join('');
       return `<div class="group${best?' best':''}" data-gid="${gid}">
         <div class="group-head">
           <span>${g.map(i=>i.type).join(' + ')}${best?' ★':''}</span>
@@ -504,7 +510,7 @@ function renderUserSelect(){
   $('userSel').innerHTML = state.users.map(u=>`<option value="${u.id}"${u.id===state.currentUser?' selected':''}>${esc(u.name)}</option>`).join('');
 }
 function renderUserList(){
-  $('userList').innerHTML = state.users.map(u=>`<div class="urow"><input type="text" value="${esc(u.name)}" maxlength="20" data-act="renameUser" data-uid="${u.id}" aria-label="Member name"><select data-act="userGender" data-uid="${u.id}" aria-label="Gender"><option${u.gender==='Male'?' selected':''}>Male</option><option${u.gender==='Female'?' selected':''}>Female</option></select><button type="button" data-act="delUser" data-uid="${u.id}" title="Delete member">✕</button></div>`).join('');
+  $('userList').innerHTML = state.users.map(u=>`<div class="urow"><input type="text" value="${esc(u.name)}" maxlength="20" data-act="renameUser" data-uid="${u.id}" aria-label="Member name"><select data-act="userGender" data-uid="${u.id}" aria-label="Gender"><option${u.gender==='Male'?' selected':''}>Male</option><option${u.gender==='Female'?' selected':''}>Female</option></select><select data-act="userRole" data-uid="${u.id}" aria-label="Role">${ROLES.map(([v,l])=>`<option value="${v}"${u.role===v?' selected':''}>${l}</option>`).join('')}</select><button type="button" data-act="delUser" data-uid="${u.id}" title="Delete member">✕</button></div>`).join('');
 }
 function metricRow(name, its, cls){
   const pairs = new Set(its.filter(i=>i.groupId).map(i=>i.groupId)).size;
@@ -540,7 +546,7 @@ $('addUserBtn').addEventListener('click', () => {
   if(!name){ err.textContent = 'Enter a name.'; return; }
   if(state.users.some(u=>u.name.toLowerCase()===name.toLowerCase())){ err.textContent = 'That name already exists.'; return; }
   err.textContent = '';
-  const u = { id: uid(), name, gender: $('newGender').value }; state.users.push(u); state.currentUser = u.id;
+  const u = { id: uid(), name, gender: $('newGender').value, role: $('newRole').value }; state.users.push(u); state.currentUser = u.id;
   $('newUser').value = ''; resetForm(); save(); renderAll(); toast(name + ' added');
 });
 $('userList').addEventListener('change', e => {
@@ -550,6 +556,13 @@ $('userList').addEventListener('change', e => {
     gu.gender = gsel.value; save();
     if(gu.id === state.currentUser){ resetForm(); renderAll(); }
     toast(gu.name + ': ' + gu.gender + ' type list'); return;
+  }
+  const rsel = e.target.closest('[data-act="userRole"]');
+  if(rsel){
+    const ru = state.users.find(x=>x.id===rsel.dataset.uid); if(!ru) return;
+    ru.role = rsel.value; save();
+    if(ru.id === state.currentUser){ resetForm(); renderAll(); }
+    toast(ru.name + ': ' + roleName(ru.role)); return;
   }
   const inp = e.target.closest('[data-act="renameUser"]'); if(!inp) return;
   const u = state.users.find(x=>x.id===inp.dataset.uid); if(!u) return;
@@ -576,7 +589,7 @@ $('userList').addEventListener('click', e => {
   }
 });
 
-function renderAll(){ renderTypeOptions(); renderUserSelect(); renderUserList(); renderTabs(); renderPairsAndUnpaired(); renderExpiredBar(); renderMetrics(); renderYears(); }
+function renderAll(){ if(!visibleCats().includes(state.currentCat)) state.currentCat = visibleCats()[0]; renderTypeOptions(); renderUserSelect(); renderUserList(); renderTabs(); renderPairsAndUnpaired(); renderExpiredBar(); renderMetrics(); renderYears(); }
 
 // ---- Row actions (event delegation) shared by both containers ----
 function handleAction(e){
@@ -623,13 +636,13 @@ $('pairs').addEventListener('change', e => {
   const sel = e.target.closest('[data-act="move"]'); if(!sel || !sel.value) return;
   const gid = sel.dataset.gid, dest = sel.value;
   state.items.forEach(it => { if(it.groupId === gid) it.category = dest; });
-  save(); toast('Pair moved to ' + dest); renderAll();
+  save(); toast('Pair moved to ' + catLabel(dest)); renderAll();
 });
 $('unpaired').addEventListener('change', e => {
   const sel = e.target.closest('[data-act="movesingle"]'); if(!sel || !sel.value) return;
   const it = state.items.find(x=>x.id===sel.dataset.id); if(!it) return;
   it.category = sel.value;
-  save(); toast('Moved to ' + sel.value); renderAll();
+  save(); toast('Moved to ' + catLabel(sel.value)); renderAll();
 });
 
 // ---- Drag to pair (pointer events, works for mouse + touch) ----
