@@ -95,6 +95,8 @@
   details.coll[open] > summary{margin-bottom:10px;}
   .userbar .row{align-items:center;margin-bottom:8px;}
   .urow{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;}
+  .tm-label{font-size:11px;color:var(--sub);margin:12px 0 6px;}
+  .urow button:disabled{opacity:.3;}
   .urow input{flex:1 1 110px;min-width:90px;}
   .urow select{width:auto;padding:8px 6px;font-size:12px;}
   .urow button,.addu{padding:8px 12px;border-radius:8px;border:1px solid #475569;background:transparent;color:var(--txt);font-size:12px;}
@@ -135,6 +137,19 @@
       <div class="err" id="userErr" role="alert"></div>
     </details>
   </div>
+
+  <details class="card coll" id="mgrBox">
+    <summary>⚙ Manage tabs &amp; types</summary>
+    <div class="tm-label" id="mgrWho">Tabs</div>
+    <div id="catList"></div>
+    <div class="urow"><input type="text" id="newCat" placeholder="New tab name" maxlength="28"><button type="button" class="addu" id="addCatBtn">Add</button></div>
+    <div class="empty" style="padding:0 0 4px">“Past Life Span” is built in and always stays last.</div>
+    <div class="tm-label" id="typesWho">Types</div>
+    <div id="tmBody"></div>
+    <div class="urow"><input type="text" id="newType" placeholder="New type name" maxlength="22"><select id="tmGroup"></select><button type="button" class="addu" id="addTypeBtn">Add</button></div>
+    <div class="err" id="mgrErr" role="alert"></div>
+    <button class="ghost" id="resetTypesBtn" type="button" style="margin-top:0">Reset types to defaults</button>
+  </details>
 
   <div class="tabs" id="tabs"></div>
 
@@ -224,10 +239,12 @@
 
 <script>
 const KEY = 'clothes_tracker_v1';
-const CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear','Lunch Boxes','Past Life Span'];
-const PAST_CAT = 'Past Life Span';
+const PAST_CAT = 'Past Life Span';   // built-in, always last, not editable
+const DEFAULT_CATS = ['Office','Office Parties','Daily / Night Wear','Under Garments','Travel / Big Occasions','Small Occasions','Festivals','Foot Wear','Lunch Boxes'];
+const clone = o => JSON.parse(JSON.stringify(o));
+const allCats = () => [...curUser().cats, PAST_CAT];
 const TYPES = ['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti','Formal Shoes','Shoes','Socks','Chappals','Belt','Lunch Box','Water Bottle','Bag'];
-const TYPE_SETS = {
+const DEFAULT_TYPE_SETS = {
   Male: [
     ['Clothes',['Pant','Shorts','Shirt','T Shirt','Jacket','Banian','Underwear','Dhoti']],
     ['Foot wear',['Formal Shoes','Shoes','Socks','Chappals','Belt']],
@@ -248,9 +265,14 @@ const role = () => curUser().role || 'Working';
 const ROLES = [['Working','Working'],['Student','School student'],['College','College student'],['Homemaker','Homemaker']];
 const roleName = r => (ROLES.find(x=>x[0]===r) || [r,r])[1];
 const catLabel = c => c !== 'Office' ? c : role() === 'Student' ? 'School' : role() === 'College' ? 'College' : c;
-const visibleCats = () => CATS.filter(c => !(c === 'Office' && role() === 'Homemaker' && !mine().some(i => i.category === 'Office')));
-const defaultType = () => ({'Foot Wear':'Formal Shoes','Lunch Boxes':'Lunch Box'})[state.currentCat]
-  || (state.currentCat === 'Under Garments' ? (isFemale() ? 'Bra' : 'Banian') : (isFemale() ? 'Kurti' : 'Pant'));
+const visibleCats = () => allCats().filter(c => !(c === 'Office' && role() === 'Homemaker' && !mine().some(i => i.category === 'Office')));
+const defaultType = () => {
+  const sets = curUser().typeSets;
+  const all = sets.flatMap(g => g[1]);
+  const want = ({'Foot Wear':'Formal Shoes','Lunch Boxes':'Lunch Box'})[state.currentCat]
+    || (state.currentCat === 'Under Garments' ? (isFemale() ? 'Bra' : 'Banian') : (isFemale() ? 'Kurti' : 'Pant'));
+  return all.includes(want) ? want : (all[0] || '');
+};
 const mine = () => state.items.filter(i => i.userId === state.currentUser);
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const $ = id => document.getElementById(id);
@@ -279,16 +301,23 @@ function load(){
   }catch(e){}
   return null;
 }
-let state = load() || { items: [], currentCat: CATS[0], updated: null };
+let state = load() || { items: [], currentCat: DEFAULT_CATS[0], updated: null };
 // migrate saved data from the old tab name
 const RENAMED = { 'Home / Night Wear':'Daily / Night Wear', 'Travel for Big Occasions':'Travel / Big Occasions' };
 state.items.forEach(i => { if(RENAMED[i.category]) i.category = RENAMED[i.category]; });
 if(RENAMED[state.currentCat]) state.currentCat = RENAMED[state.currentCat];
-if(!CATS.includes(state.currentCat)) state.currentCat = CATS[0];
 if(!Array.isArray(state.users) || !state.users.length){ state.users = [{ id: uid(), name: 'Me' }]; state.currentUser = state.users[0].id; }
 state.items.forEach(i => { if(!i.userId) i.userId = state.users[0].id; });
 if(!state.users.some(u => u.id === state.currentUser)) state.currentUser = state.users[0].id;
-state.users.forEach(u => { if(!u.gender) u.gender = 'Male'; if(!u.role) u.role = 'Working'; });
+// tabs and types are per member; seed each member from the old shared lists (or defaults)
+state.users.forEach(u => {
+  if(!u.gender) u.gender = 'Male';
+  if(!u.role) u.role = 'Working';
+  if(!Array.isArray(u.cats) || !u.cats.length) u.cats = (Array.isArray(state.cats) && state.cats.length ? state.cats : DEFAULT_CATS).filter(c => c !== PAST_CAT);
+  if(!Array.isArray(u.typeSets)) u.typeSets = clone((state.typeSets && state.typeSets[u.gender]) || DEFAULT_TYPE_SETS[u.gender] || DEFAULT_TYPE_SETS.Male);
+});
+delete state.cats; delete state.typeSets;
+if(!allCats().includes(state.currentCat)) state.currentCat = curUser().cats[0];
 
 function save(){
   state.updated = new Date().toISOString();
@@ -358,7 +387,7 @@ tabsEl.addEventListener('click', e => {
 
 // ---- Form ----
 function renderTypeOptions(extra){
-  const sets = TYPE_SETS[curUser().gender] || TYPE_SETS.Male;
+  const sets = curUser().typeSets;
   const all = sets.flatMap(g => g[1]);
   const cur = $('iType').value;
   let h = sets.map(([l,arr]) => `<optgroup label="${l}">${arr.map(t=>`<option>${t}</option>`).join('')}</optgroup>`).join('');
@@ -382,6 +411,7 @@ $('saveBtn').addEventListener('click', () => {
   const price = parseFloat($('iPrice').value);
   const best = $('iBest').checked;
   const err = $('formErr');
+  if(!type){ err.textContent = 'Add a type first (⚙ Manage tabs & types).'; return; }
   if(!color){ err.textContent = 'Enter a colour.'; $('iColor').focus(); return; }
   if(!Number.isFinite(price) || price < 0){ err.textContent = 'Enter a valid price.'; $('iPrice').focus(); return; }
   if(life !== null && (!Number.isFinite(life) || life < 0)){ err.textContent = 'Life span must be 0 or more.'; $('iLife').focus(); return; }
@@ -546,16 +576,20 @@ $('addUserBtn').addEventListener('click', () => {
   if(!name){ err.textContent = 'Enter a name.'; return; }
   if(state.users.some(u=>u.name.toLowerCase()===name.toLowerCase())){ err.textContent = 'That name already exists.'; return; }
   err.textContent = '';
-  const u = { id: uid(), name, gender: $('newGender').value, role: $('newRole').value }; state.users.push(u); state.currentUser = u.id;
+  const ng = $('newGender').value;
+  const u = { id: uid(), name, gender: ng, role: $('newRole').value, cats: DEFAULT_CATS.slice(), typeSets: clone(DEFAULT_TYPE_SETS[ng]) }; state.users.push(u); state.currentUser = u.id;
   $('newUser').value = ''; resetForm(); save(); renderAll(); toast(name + ' added');
 });
 $('userList').addEventListener('change', e => {
   const gsel = e.target.closest('[data-act="userGender"]');
   if(gsel){
     const gu = state.users.find(x=>x.id===gsel.dataset.uid); if(!gu) return;
-    gu.gender = gsel.value; save();
+    const oldG = gu.gender, untouched = JSON.stringify(gu.typeSets) === JSON.stringify(DEFAULT_TYPE_SETS[oldG]);
+    gu.gender = gsel.value;
+    if(untouched) gu.typeSets = clone(DEFAULT_TYPE_SETS[gu.gender]);
+    save();
     if(gu.id === state.currentUser){ resetForm(); renderAll(); }
-    toast(gu.name + ': ' + gu.gender + ' type list'); return;
+    toast(gu.name + ': ' + gu.gender + (untouched ? ' type list applied' : ' — customised types kept')); return;
   }
   const rsel = e.target.closest('[data-act="userRole"]');
   if(rsel){
@@ -589,7 +623,108 @@ $('userList').addEventListener('click', e => {
   }
 });
 
-function renderAll(){ if(!visibleCats().includes(state.currentCat)) state.currentCat = visibleCats()[0]; renderTypeOptions(); renderUserSelect(); renderUserList(); renderTabs(); renderPairsAndUnpaired(); renderExpiredBar(); renderMetrics(); renderYears(); }
+function renderCatList(){
+  const cats = curUser().cats;
+  $('mgrWho').textContent = 'Tabs for ' + curUser().name;
+  $('catList').innerHTML = cats.map((c,i)=>`<div class="urow"><input type="text" value="${esc(c)}" maxlength="28" data-act="renameCat" data-i="${i}" aria-label="Tab name"><button type="button" data-act="catUp" data-i="${i}" title="Move up"${i===0?' disabled':''}>▲</button><button type="button" data-act="catDown" data-i="${i}" title="Move down"${i===cats.length-1?' disabled':''}>▼</button><button type="button" data-act="delCat" data-i="${i}" title="Delete tab">✕</button></div>`).join('');
+}
+function renderTypeMgr(){
+  const sets = curUser().typeSets;
+  const keep = $('tmGroup').value;
+  $('typesWho').textContent = 'Types for ' + curUser().name;
+  $('tmBody').innerHTML = sets.map(([label,arr],gi)=>`<div class="tm-label" style="margin-top:8px">${esc(label)}</div>${arr.map((t,ti)=>`<div class="urow"><input type="text" value="${esc(t)}" maxlength="22" data-act="renameType" data-g="${gi}" data-t="${ti}" aria-label="Type name"><button type="button" data-act="delType" data-g="${gi}" data-t="${ti}" title="Delete type">✕</button></div>`).join('')}`).join('');
+  $('tmGroup').innerHTML = sets.map(([l],i)=>`<option value="${i}">${esc(l)}</option>`).join('');
+  if(keep && sets[keep]) $('tmGroup').value = keep;
+}
+function renderMgr(){ renderCatList(); renderTypeMgr(); }
+
+// ---- tabs manager (for the selected member) ----
+$('addCatBtn').addEventListener('click', () => {
+  const name = $('newCat').value.trim(), err = $('mgrErr');
+  if(!name){ err.textContent = 'Enter a tab name.'; return; }
+  if(allCats().some(c=>c.toLowerCase()===name.toLowerCase())){ err.textContent = 'That tab already exists.'; return; }
+  err.textContent = ''; curUser().cats.push(name); $('newCat').value = '';
+  save(); renderAll(); toast('Tab added');
+});
+$('catList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if(!b || b.disabled) return;
+  const cats = curUser().cats, i = +b.dataset.i, act = b.dataset.act;
+  if(act === 'catUp' && i > 0){ [cats[i-1], cats[i]] = [cats[i], cats[i-1]]; save(); renderAll(); }
+  else if(act === 'catDown' && i < cats.length-1){ [cats[i+1], cats[i]] = [cats[i], cats[i+1]]; save(); renderAll(); }
+  else if(act === 'delCat'){
+    if(cats.length < 2){ toast('Keep at least one tab'); return; }
+    const name = cats[i], k = 'c' + state.currentUser + name, dest = cats.find(c=>c!==name);
+    const n = mine().filter(x=>x.category===name).length;
+    if(pendingDel[k]){
+      clearTimeout(pendingDel[k]); delete pendingDel[k];
+      mine().forEach(x => { if(x.category===name) x.category = dest; if(x.fromCat===name) x.fromCat = dest; });
+      cats.splice(i,1);
+      if(state.currentCat === name) state.currentCat = dest;
+      save(); renderAll(); toast('Deleted ' + name + (n ? ' · ' + n + ' item' + (n>1?'s':'') + ' moved to ' + dest : ''));
+    } else {
+      b.textContent = '✔'; b.classList.add('confirming');
+      toast('Tap ✔ again to delete “' + name + '”' + (n ? ' — its ' + n + ' item' + (n>1?'s':'') + ' will move to ' + dest : ''));
+      pendingDel[k] = setTimeout(()=>{ delete pendingDel[k]; b.textContent = '✕'; b.classList.remove('confirming'); }, 3500);
+    }
+  }
+});
+$('catList').addEventListener('change', e => {
+  const inp = e.target.closest('[data-act="renameCat"]'); if(!inp) return;
+  const cats = curUser().cats, i = +inp.dataset.i, old = cats[i], name = inp.value.trim();
+  if(!name || allCats().some(c=> c.toLowerCase()===name.toLowerCase() && c!==old)){ inp.value = old; toast('Tab name must be unique and not empty'); return; }
+  if(name === old) return;
+  cats[i] = name;
+  mine().forEach(x => { if(x.category===old) x.category = name; if(x.fromCat===old) x.fromCat = name; });
+  if(state.currentCat === old) state.currentCat = name;
+  save(); renderAll(); toast('Tab renamed');
+});
+
+// ---- types manager (for the selected member) ----
+$('addTypeBtn').addEventListener('click', () => {
+  const sets = curUser().typeSets, gi = +$('tmGroup').value;
+  const name = $('newType').value.trim(), err = $('mgrErr');
+  if(!name){ err.textContent = 'Enter a type name.'; return; }
+  if(!sets[gi]){ err.textContent = 'Pick a group.'; return; }
+  if(sets.some(([,arr])=>arr.some(t=>t.toLowerCase()===name.toLowerCase()))){ err.textContent = 'That type already exists.'; return; }
+  err.textContent = ''; sets[gi][1].push(name); $('newType').value = '';
+  save(); renderAll(); toast('Type added');
+});
+$('tmBody').addEventListener('change', e => {
+  const inp = e.target.closest('[data-act="renameType"]'); if(!inp) return;
+  const sets = curUser().typeSets, gi = +inp.dataset.g, ti = +inp.dataset.t;
+  const old = sets[gi][1][ti], name = inp.value.trim();
+  if(!name || sets.some(([,arr])=>arr.some(t=>t.toLowerCase()===name.toLowerCase() && t!==old))){ inp.value = old; toast('Type name must be unique and not empty'); return; }
+  if(name === old) return;
+  sets[gi][1][ti] = name;
+  mine().forEach(x => { if(x.type===old) x.type = name; });
+  save(); renderAll(); toast('Type renamed');
+});
+$('tmBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="delType"]'); if(!b) return;
+  const sets = curUser().typeSets, gi = +b.dataset.g, ti = +b.dataset.t;
+  const name = sets[gi][1][ti], k = 't' + state.currentUser + gi + '_' + ti;
+  if(pendingDel[k]){
+    clearTimeout(pendingDel[k]); delete pendingDel[k];
+    sets[gi][1].splice(ti,1); save(); renderAll(); toast('Type removed — existing items keep it');
+  } else {
+    b.textContent = '✔'; b.classList.add('confirming');
+    toast('Tap ✔ again to remove “' + name + '” (existing items keep it)');
+    pendingDel[k] = setTimeout(()=>{ delete pendingDel[k]; b.textContent = '✕'; b.classList.remove('confirming'); }, 3000);
+  }
+});
+$('resetTypesBtn').addEventListener('click', () => {
+  const b = $('resetTypesBtn'), k = 'rt' + state.currentUser;
+  if(pendingDel[k]){
+    clearTimeout(pendingDel[k]); delete pendingDel[k]; b.textContent = 'Reset types to defaults';
+    curUser().typeSets = clone(DEFAULT_TYPE_SETS[curUser().gender] || DEFAULT_TYPE_SETS.Male);
+    save(); renderAll(); toast('Types reset to ' + curUser().gender + ' defaults');
+  } else {
+    b.textContent = 'Tap again to confirm reset';
+    pendingDel[k] = setTimeout(()=>{ delete pendingDel[k]; b.textContent = 'Reset types to defaults'; }, 3000);
+  }
+});
+
+function renderAll(){ if(!visibleCats().includes(state.currentCat)) state.currentCat = visibleCats()[0]; renderTypeOptions(); renderUserSelect(); renderUserList(); renderTabs(); renderPairsAndUnpaired(); renderExpiredBar(); renderMetrics(); renderYears(); renderMgr(); }
 
 // ---- Row actions (event delegation) shared by both containers ----
 function handleAction(e){
