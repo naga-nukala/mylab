@@ -25,6 +25,23 @@
     padding-bottom:80px;
   }
   .wrap{max-width:640px;margin:0 auto;}
+  .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+  .head h1{margin:0;}
+  .head-actions{display:flex;gap:8px;}
+  .icon-btn{
+    background:var(--card);
+    border:1px solid var(--border);
+    color:var(--muted);
+    border-radius:10px;
+    width:36px;height:36px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .icon-btn.confirm{border-color:var(--coral);color:var(--coral);}
+  @media (hover:hover) and (pointer:fine){
+    .icon-btn:hover{color:var(--mint);}
+    .icon-btn.confirm:hover{color:var(--coral);}
+  }
+  .search{margin-bottom:10px;}
   h1{font-size:1.3rem;margin:0 0 16px;letter-spacing:.2px;}
   h1 span{color:var(--mint);}
 
@@ -236,7 +253,17 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Quick <span>Ideas</span></h1>
+  <div class="head">
+    <h1>Quick <span>Ideas</span></h1>
+    <div class="head-actions">
+      <button class="icon-btn" id="downloadBtn" type="button" title="Download backup" aria-label="Download backup">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+      <button class="icon-btn" id="resetBtn" type="button" title="Clear everything except Pending" aria-label="Clear everything except Pending">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+      </button>
+    </div>
+  </div>
 
   <div class="summary" id="summary"></div>
   <div class="card metrics-card">
@@ -256,6 +283,8 @@
     </div>
   </div>
 
+  <input type="text" id="searchInput" class="search" placeholder="Search ideas..." autocomplete="off">
+
   <div class="chip-row" id="filterRow"></div>
 
   <div id="list"></div>
@@ -271,6 +300,8 @@
   let state = load();
   let activeFilter = 'pending';   // 'all' | 'pending' | tag name
   let editingId = null;
+  let searchQuery = '';
+  let pendingReset = false;
   let pendingDeleteId = null;
   let pendingTagDelete = null;
 
@@ -425,7 +456,10 @@
 
   function visibleItems(){
     let items = state.items.slice();
-    if(activeFilter === 'pending'){
+    if(searchQuery){
+      const q = searchQuery.toLowerCase();
+      items = items.filter(i=>i.text.toLowerCase().includes(q));
+    } else if(activeFilter === 'pending'){
       items = items.filter(i=>i.isTask && i.status==='pending');
     } else if(activeFilter === 'done'){
       items = items.filter(i=>i.isTask && i.status==='done');
@@ -489,7 +523,7 @@
 
     // Pending view: everything here always sits on today (rollover guarantees it) —
     // skip date headings entirely, just show the time per item.
-    if(activeFilter === 'pending'){
+    if(activeFilter === 'pending' && !searchQuery){
       list.innerHTML = items.map(renderIdeaRow).join('');
       return;
     }
@@ -649,6 +683,43 @@
         save();
         renderAll();
       }
+    }
+  });
+
+  document.getElementById('searchInput').addEventListener('input', e=>{
+    searchQuery = e.target.value.trim();
+    pendingDeleteId = null;
+    renderList();
+  });
+
+  document.getElementById('downloadBtn').addEventListener('click', ()=>{
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'quick-ideas-backup-'+todayKey()+'.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+    showToast('Backup downloaded');
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    const btn = document.getElementById('resetBtn');
+    if(pendingReset){
+      const before = state.items.length;
+      state.items = state.items.filter(i=>i.isTask && i.status==='pending');
+      const removed = before - state.items.length;
+      pendingReset = false;
+      btn.classList.remove('confirm');
+      save();
+      renderAll();
+      showToast(removed+' idea'+(removed===1?'':'s')+' cleared, Pending kept');
+    }else{
+      pendingReset = true;
+      btn.classList.add('confirm');
+      showToast('Tap again to clear everything except Pending');
+      setTimeout(()=>{ pendingReset = false; btn.classList.remove('confirm'); }, 3000);
     }
   });
 
