@@ -161,7 +161,15 @@
   .tag-chip button{background:none;border:none;color:var(--sub);cursor:pointer;width:22px;height:22px;border-radius:50%;}
   .tag-chip button.confirm{background:var(--coral);color:#fff;}
   .badge-tag{font-size:10px;padding:2px 7px;border-radius:20px;border:1px solid var(--mint);color:var(--mint);}
-  .task-next{font-size:12px;color:var(--mint);margin-top:4px;word-break:break-word;}
+  .nx{display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--mint);margin-top:4px;word-break:break-word;cursor:pointer;}
+  .nx input{accent-color:#a7e8c5;margin:2px 0 0;flex:none;}
+  .nx.done span{text-decoration:line-through;color:var(--sub);}
+  #taskNext{width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 12px;font-size:14px;resize:vertical;min-height:44px;margin-bottom:10px;font-family:inherit;}
+  #searchBox{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px;}
+  #searchResults{display:none;margin-bottom:12px;}
+  .sort-row{display:flex;align-items:center;gap:6px;margin:14px 4px 0;font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;}
+  .sort-row button{background:var(--card);border:1px solid var(--border);color:var(--sub);border-radius:14px;padding:4px 12px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0;}
+  .sort-row button.on{border-color:var(--mint);color:var(--mint);}
   .grp{margin-bottom:8px;}
   .grp-h{width:100%;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:11px 12px;font-size:14px;cursor:pointer;text-align:left;}
   .chev{color:var(--sub);transition:transform .15s;}
@@ -191,6 +199,9 @@
 
   <div id="calStrip"></div>
 
+  <input type="search" id="searchBox" placeholder="🔍 Search tasks…" autocomplete="off">
+  <div id="searchResults"></div>
+
   <div class="date-nav">
     <button id="prevDay" aria-label="Previous day">‹</button>
     <div id="dateLabel">—</div>
@@ -207,7 +218,7 @@
 
   <form id="taskForm">
     <input type="text" id="taskTitle" placeholder="Add a task..." autocomplete="off" required>
-    <input type="text" id="taskNext" placeholder="Next action (optional)" autocomplete="off">
+    <textarea id="taskNext" rows="2" placeholder="Next actions — one per line (optional)"></textarea>
     <div class="form-row">
       <input type="date" id="taskDate">
       <input type="time" id="taskTime">
@@ -243,6 +254,7 @@
     </div>
   </form>
 
+  <div class="sort-row"><span>Sort</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="priority">Priority</button></div>
   <div id="groupTime"><div class="group-label" id="groupTimeLabel" style="display:none">Scheduled</div><div id="listTime"></div></div>
   <div id="groupAny"><div class="group-label" id="groupAnyLabel" style="display:none">Anytime</div><div id="listAny"></div></div>
 
@@ -302,11 +314,16 @@
         if(parsed && parsed.days){
           if(!Array.isArray(parsed.tags)) parsed.tags = ["Work","Personal","Home"];
           if(!parsed.open) parsed.open = {};
+          if(!parsed.sort) parsed.sort = "time";
+          Object.keys(parsed.days).forEach(function(k){ parsed.days[k].forEach(function(t){
+            if(!t.nextItems){ t.nextItems = (t.next||"").split("\n").map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){ return { text:x, done:false }; }); }
+            delete t.next;
+          }); });
           return parsed;
         }
       }
     }catch(e){}
-    return { activeDate: todayStr(), days: {}, tags: ["Work","Personal","Home"], open: {} };
+    return { activeDate: todayStr(), days: {}, tags: ["Work","Personal","Home"], open: {}, sort: "time" };
   }
   function saveState(){
     try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -345,7 +362,7 @@
           var delay = target.getTime() - Date.now();
           if(delay > 0 && delay < 2147483000){
             reminderTimeouts[t.id] = setTimeout(function(){
-              try{ new Notification(t.title, { body: t.next ? ("Next: " + t.next) : (t.notes || ("Scheduled for " + formatTime(t.time))), tag: t.id }); }
+              try{ new Notification(t.title, { body: firstNext(t) ? ("Next: " + firstNext(t)) : (t.notes || ("Scheduled for " + formatTime(t.time))), tag: t.id }); }
               catch(e){}
             }, delay);
           }
@@ -391,6 +408,14 @@
     var tasks = getTasks().slice();
     var withTime = tasks.filter(function(t){ return !!t.time; }).sort(function(a,b){ return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
     var noTime = tasks.filter(function(t){ return !t.time; });
+    if(state.sort === "priority"){
+      withTime = tasks.slice().sort(function(a,b){
+        var d = PRI[a.priority] - PRI[b.priority]; if(d) return d;
+        var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0;
+      });
+      noTime = [];
+      groupTimeLabel.textContent = "By priority";
+    } else groupTimeLabel.textContent = "Scheduled";
 
     groupTimeLabel.style.display = withTime.length ? "block" : "none";
     groupAnyLabel.style.display = noTime.length ? "block" : "none";
@@ -430,7 +455,7 @@
             (t.tag ? '<span class="badge-tag">'+esc(t.tag)+'</span>' : '')+
             (showDate ? '<span class="badge-time">'+formatDateLabel(dk)+'</span>' : '')+
           '</div>'+
-          (t.next ? '<div class="task-next">→ '+esc(t.next)+'</div>' : '')+
+          (t.nextItems||[]).map(function(x,i){ return '<label class="nx'+(x.done?' done':'')+'"><input type="checkbox" data-action="nxToggle" data-id="'+t.id+'" data-i="'+i+'"'+(x.done?' checked':'')+'><span>'+esc(x.text)+'</span></label>'; }).join("")+
           (t.notes ? '<div class="task-notes">'+esc(t.notes)+'</div>' : '')+
         '</div>'+
         '<div class="task-actions">'+
@@ -518,7 +543,7 @@
       var existing = srcArr.find(function(t){ return t.id === editingId; });
       var updated = {
         id: editingId, title:title, time:taskTime.value, priority:taskPriority.value,
-        notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, next:taskNext.value.trim(), tag:taskTag.value,
+        notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, nextItems:buildItems(existing), tag:taskTag.value,
         repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : ""
       };
       setTasksForDate(editingDate, srcArr.filter(function(t){ return t.id !== editingId; }));
@@ -528,7 +553,7 @@
       showToast(targetDate === editingDate ? "Task updated" : "Moved to " + formatDateLabel(targetDate));
     } else {
       var arr = getTasksForDate(targetDate).slice();
-      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, next:taskNext.value.trim(), tag:taskTag.value, repeat:taskRepeat.value });
+      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, nextItems:buildItems(null), tag:taskTag.value, repeat:taskRepeat.value });
       setTasksForDate(targetDate, arr);
       showToast(targetDate === state.activeDate ? "Task added" : "Added to " + formatDateLabel(targetDate));
     }
@@ -581,7 +606,7 @@
         if(cur.done && !cur.nextId){
           var nd = nextOccurrence(rowDate, cur.repeat), nid = uid();
           var dest = getTasksForDate(nd).slice();
-          dest.push(Object.assign({}, cur, { id:nid, done:false, nextId:"", nextDate:"" }));
+          dest.push(Object.assign({}, cur, { id:nid, done:false, nextId:"", nextDate:"", nextItems:(cur.nextItems||[]).map(function(x){ return { text:x.text, done:false }; }) }));
           cur.nextId = nid; cur.nextDate = nd;
           setTasksForDate(rowDate, tasks);
           setTasksForDate(nd, dest);
@@ -594,13 +619,23 @@
       }
       setTasksForDate(rowDate, tasks);
       renderList();
+    } else if(action === "nxToggle"){
+      var ix = parseInt(btn.getAttribute("data-i"), 10);
+      tasks = tasks.map(function(t){
+        if(t.id !== id) return t;
+        var c = Object.assign({}, t);
+        c.nextItems = (t.nextItems||[]).map(function(x,j){ return j === ix ? { text:x.text, done:!x.done } : x; });
+        return c;
+      });
+      setTasksForDate(rowDate, tasks);
+      renderList();
     } else if(action === "edit"){
       var t = tasks.find(function(x){ return x.id === id; });
       if(!t) return;
       if(rowDate !== state.activeDate){ state.activeDate = rowDate; saveState(); renderAll(); }
       taskTitle.value = t.title;
       taskDate.value = rowDate;
-      taskNext.value = t.next || "";
+      taskNext.value = (t.nextItems||[]).map(function(x){ return x.text; }).join("\n");
       taskTag.value = t.tag || "";
       taskTime.value = t.time || "";
       taskPriority.value = t.priority;
@@ -746,7 +781,10 @@
     var out = [];
     Object.keys(state.days).sort().forEach(function(dk){
       state.days[dk].filter(function(t){ return !t.done; })
-        .sort(function(a,b){ var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0; })
+        .sort(function(a,b){
+          if(state.sort === "priority"){ var d = PRI[a.priority] - PRI[b.priority]; if(d) return d; }
+          var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0;
+        })
         .forEach(function(t){ out.push({ t:t, dk:dk }); });
     });
     return out;
@@ -758,9 +796,13 @@
   }
   function renderExtras(){
     calCounts();
+    renderSearch();
     var items = allPending(), ts = todayStr(), empty = '<div class="ov-empty">No pending tasks 🎉</div>';
     var byTag = {}, order = state.tags.concat([""]);
     items.forEach(function(x){ var k = state.tags.indexOf(x.t.tag) > -1 ? x.t.tag : ""; (byTag[k] = byTag[k] || []).push(x); });
+    if(state.sort === "priority") Object.keys(byTag).forEach(function(k){
+      byTag[k].sort(function(a,b){ return (PRI[a.t.priority]-PRI[b.t.priority]) || (a.dk<b.dk?-1:a.dk>b.dk?1:0); });
+    });
     ovTag.innerHTML = order.filter(function(k){ return byTag[k]; }).map(function(k){ return groupHtml("tag:"+k, k || "Untagged", byTag[k], true, false); }).join("") || empty;
     var byDate = {}, dates = [];
     items.forEach(function(x){ if(!byDate[x.dk]){ byDate[x.dk] = []; dates.push(x.dk); } byDate[x.dk].push(x); });
@@ -773,6 +815,50 @@
     var k = b.getAttribute("data-key"); state.open[k] = !state.open[k]; saveState(); renderExtras();
   }
   [ovTag, ovDate].forEach(function(el){ el.addEventListener("click", ovClick); el.addEventListener("click", handleAction); });
+
+  // ---- Next-action checklist, search, sort ----
+  var PRI = { high:0, medium:1, low:2 };
+  function firstNext(t){
+    var x = (t.nextItems||[]).filter(function(i){ return !i.done; })[0];
+    return x ? x.text : "";
+  }
+  function buildItems(existing){
+    var old = (existing && existing.nextItems) || [], used = [];
+    return taskNext.value.split("\n").map(function(l){ return l.trim(); }).filter(Boolean).map(function(txt){
+      for(var i = 0; i < old.length; i++){
+        if(!used[i] && old[i].text === txt){ used[i] = true; return { text:txt, done:old[i].done }; }
+      }
+      return { text:txt, done:false };
+    });
+  }
+  var searchBox = document.getElementById("searchBox");
+  var searchResults = document.getElementById("searchResults");
+  function renderSearch(){
+    var q = searchBox.value.trim().toLowerCase();
+    if(!q){ searchResults.style.display = "none"; searchResults.innerHTML = ""; return; }
+    var out = [];
+    Object.keys(state.days).sort().forEach(function(dk){
+      state.days[dk].forEach(function(t){
+        var hay = [t.title, t.notes, t.tag].concat((t.nextItems||[]).map(function(x){ return x.text; })).join(" ").toLowerCase();
+        if(hay.indexOf(q) > -1) out.push({ t:t, dk:dk });
+      });
+    });
+    searchResults.style.display = "block";
+    searchResults.innerHTML = '<div class="group-label">'+out.length+' result'+(out.length===1?'':'s')+'</div>' +
+      (out.map(function(x){ return renderRow(x.t, x.dk, true); }).join("") || '<div class="ov-empty">No matches</div>');
+  }
+  searchBox.addEventListener("input", renderSearch);
+  searchResults.addEventListener("click", handleAction);
+  function syncSortUI(){
+    Array.prototype.forEach.call(document.querySelectorAll(".sort-row button"), function(b){
+      b.classList.toggle("on", b.getAttribute("data-sort") === (state.sort || "time"));
+    });
+  }
+  document.querySelector(".sort-row").addEventListener("click", function(e){
+    var b = e.target.closest("[data-sort]"); if(!b) return;
+    state.sort = b.getAttribute("data-sort"); saveState(); syncSortUI(); renderList();
+  });
+  syncSortUI();
 
   calBuild();
   renderTags();

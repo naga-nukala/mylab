@@ -458,24 +458,129 @@ function healthStatus(){
 
 function debtStatus(){
   const validDebts = financialPlanDebts();
-  if(validDebts.length===0) return {status:'red', msg:'Add your loans to see the payoff order.'};
+  const hasTrackedDebts = readStoredArray(DEBT_STORAGE_KEY).length>0 ||
+    state.debts.some(debt => Number(debt.outstanding)>0 || Number(debt.rate)>0 ||
+      (debt.type && debt.type!=='Home'));
+  if(validDebts.length===0){
+    return hasTrackedDebts
+      ? {status:'green', msg:'All tracked debts are paid off.'}
+      : {status:'red', msg:'Add your loans to see the payoff order.'};
+  }
   const strategy = state.debtPlanStrategy || '';
   const sorted = [...validDebts].sort(strategy==='snowball'
     ? (a,b)=>a.outstanding-b.outstanding
     : (a,b)=>b.rate-a.rate);
   const priority = sorted[0];
-  const hasPlan = (strategy==='avalanche' || strategy==='snowball') && Number(state.extraPayment)>0;
-  const status = hasPlan ? 'green' : 'amber';
   const totalOutstanding = validDebts.reduce((s,d)=>s+d.outstanding,0);
   const priorityNote = strategy==='snowball'
     ? `lowest balance: ₹${priority.outstanding.toLocaleString('en-IN')}`
     : `highest rate: ${priority.rate}%`;
-  const nextStep = hasPlan
-    ? `₹${Number(state.extraPayment).toLocaleString('en-IN')}/mo committed to the ${strategy} plan.`
-    : strategy
-      ? 'Set an extra monthly payment to complete your payoff plan.'
-      : 'Choose a payoff strategy and set an extra monthly payment to create a plan.';
-  return { status, msg: `Close ${priority.type||'top loan'} first (${priorityNote}). Total outstanding: ₹${totalOutstanding.toLocaleString('en-IN')}. ${nextStep}` };
+  const estimate = debtPayoffEstimate(validDebts, strategy, Number(state.extraPayment)||0);
+  const strategyName = strategy || 'avalanche';
+  const extraNote = Number(state.extraPayment)>0
+    ? `, including ₹${Number(state.extraPayment).toLocaleString('en-IN')}/mo extra`
+    : '';
+  const payoffNote = estimate.cleared
+    ? `Estimated payoff in ${formatPayoffDuration(estimate.months)}${extraNote}.`
+    : 'No payoff within 100 years at these payments; increase the monthly amount or review loan payment details.';
+  return {
+    status:'amber',
+    msg:`In progress: close ${priority.type||'top loan'} first (${priorityNote}). Total outstanding: ₹${totalOutstanding.toLocaleString('en-IN')}. Estimated using ${strategyName} order${extraNote ? '' : ' with no extra payment'}. ${payoffNote}`
+  };
+}
+
+function debtPayoffEstimate(debts, strategy, extraPayment){
+  const loans = debts.map(debt => {
+    const balance = Math.max(0, Number(debt.outstanding)||0);
+    const rate = Math.max(0, Number(debt.rate)||0);
+    const monthlyRate = rate/1200;
+    let regularPayment = Number(debt.monthlyPayment)||0;
+    if(debt.kind==='emi'){
+      const principal = Number(debt.originalAmount)||balance;
+      const tenure = Number(debt.tenureMonths)||0;
+      regularPayment = Number(debt.customEmi)>0
+        ? Number(debt.customEmi)
+        : monthlyRate===0
+          ? (tenure>0 ? principal/tenure : 0)
+          : tenure>0
+            ? principal*monthlyRate*Math.pow(1+monthlyRate,tenure)/(Math.pow(1+monthlyRate,tenure)-1)
+            : 0;
+    } else if(debt.kind==='revolving'){
+      regularPayment = balance*(Number(debt.minPct)||5)/100;
+    } else if(debt.kind==='bullet'){
+      regularPayment = balance*monthlyRate;
+    }
+
+    const startParts = debt.startDate ? String(debt.startDate).split('-').map(Number) : [];
+    const startDate = startParts.length===3 ? new Date(startParts[0],startParts[1]-1,startParts[2]) : null;
+    const now = new Date();
+    const elapsed = startDate && Number.isFinite(startDate.getTime())
+      ? Math.max(0,(now.getFullYear()-startDate.getFullYear())*12+now.getMonth()-startDate.getMonth())
+      : 0;
+    const monthsToMaturity = Math.max(1,(Number(debt.tenureMonths)||1)-elapsed);
+    return {
+      balance,
+      rate,
+      monthlyRate,
+      kind:debt.kind||'manual',
+      regularPayment,
+      monthsToMaturity,
+      minPct:Number(debt.minPct)||5,
+      type:debt.type||'Loan'
+    };
+  });
+  let recycledPayment = 0;
+  const maxMonths = 1200;
+
+  for(let month=1; month<=maxMonths; month++){
+    const active = loans.filter(loan => loan.balance>0.5);
+    if(!active.length) return {cleared:true, months:month-1};
+
+    const payments = new Map();
+    active.forEach(loan => {
+      const interest = loan.balance*loan.monthlyRate;
+      loan.balance += interest;
+      let payment = loan.regularPayment;
+      let recyclablePayment = payment;
+      if(loan.kind==='bullet' && month>=loan.monthsToMaturity){
+        payment = loan.balance;
+      } else if(loan.kind==='revolving'){
+        payment = Math.max(payment,loan.balance*loan.minPct/100);
+      }
+      payment = Math.min(loan.balance,Math.max(0,payment));
+      if(loan.kind==='bullet') recyclablePayment = interest;
+      else if(loan.kind==='revolving') recyclablePayment = payment;
+      loan.balance -= payment;
+      if(loan.balance<=0.5) loan.balance=0;
+      payments.set(loan,recyclablePayment);
+    });
+
+    let extra = Math.max(0,extraPayment)+recycledPayment;
+    const priority = active.filter(loan => loan.balance>0).sort(strategy==='snowball'
+      ? (a,b)=>a.balance-b.balance
+      : (a,b)=>b.rate-a.rate);
+    priority.forEach(loan => {
+      if(extra<=0) return;
+      const payment = Math.min(extra,loan.balance);
+      loan.balance -= payment;
+      extra -= payment;
+      if(loan.balance<=0.5) loan.balance=0;
+    });
+
+    active.forEach(loan => {
+      if(loan.balance===0) recycledPayment += payments.get(loan)||0;
+    });
+    if(loans.every(loan => loan.balance<=0.5)) return {cleared:true, months:month};
+  }
+  return {cleared:false, months:maxMonths};
+}
+
+function formatPayoffDuration(months){
+  const years = Math.floor(months/12);
+  const remainingMonths = months%12;
+  if(years===0) return `${months} month${months===1?'':'s'}`;
+  if(remainingMonths===0) return `${years} year${years===1?'':'s'}`;
+  return `${years} year${years===1?'':'s'} ${remainingMonths} month${remainingMonths===1?'':'s'}`;
 }
 
 function childGoalCalc(targetToday, milestoneAge, inflationPct, currentSIP, currentAge, alreadySaved, returnPct){
@@ -659,7 +764,7 @@ function renderGoals(){
             <option value="snowball" ${state.debtPlanStrategy==='snowball'?'selected':''}>Snowball — lowest balance first</option>
           </select></div>
           <div class="field"><label>Extra Monthly Payment Committed (₹)</label><input type="number" value="${state.extraPayment||''}" oninput="state.extraPayment=parseFloat(this.value)||0; save(); patchUI();"></div>
-          <div class="goal-msg">The debt goal is Protected only after you choose a payoff strategy and commit an extra monthly payment.</div>
+          <div class="goal-msg">Debt stays In Progress until all tracked balances are paid off. The estimate uses scheduled payments plus any extra amount.</div>
         </div>
       </div>
     `;
