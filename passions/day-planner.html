@@ -254,7 +254,7 @@
     </div>
   </form>
 
-  <div class="sort-row"><span>Sort</span><button type="button" data-sort="time">Time</button><button type="button" data-sort="priority">Priority</button></div>
+  <div class="sort-row"><span>Priority</span><button type="button" data-sort="all">All</button><button type="button" data-sort="high">High</button><button type="button" data-sort="medium">Medium</button><button type="button" data-sort="low">Low</button></div>
   <div id="groupTime"><div class="group-label" id="groupTimeLabel" style="display:none">Scheduled</div><div id="listTime"></div></div>
   <div id="groupAny"><div class="group-label" id="groupAnyLabel" style="display:none">Anytime</div><div id="listAny"></div></div>
 
@@ -408,18 +408,16 @@
     var tasks = getTasks().slice();
     var withTime = tasks.filter(function(t){ return !!t.time; }).sort(function(a,b){ return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
     var noTime = tasks.filter(function(t){ return !t.time; });
-    if(state.sort === "priority"){
-      withTime = tasks.slice().sort(function(a,b){
-        var d = PRI[a.priority] - PRI[b.priority]; if(d) return d;
-        var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0;
-      });
-      noTime = [];
-      groupTimeLabel.textContent = "By priority";
-    } else groupTimeLabel.textContent = "Scheduled";
+    var filtering = PRI[state.sort] !== undefined;
+    if(filtering){
+      var keep = function(t){ return t.priority === state.sort; };
+      withTime = withTime.filter(keep); noTime = noTime.filter(keep);
+    }
 
     groupTimeLabel.style.display = withTime.length ? "block" : "none";
     groupAnyLabel.style.display = noTime.length ? "block" : "none";
-    emptyState.style.display = tasks.length ? "none" : "block";
+    emptyState.textContent = tasks.length ? "No " + state.sort + " priority tasks for this day." : "No tasks yet for this day. Add one above.";
+    emptyState.style.display = (withTime.length + noTime.length) ? "none" : "block";
 
     listTime.innerHTML = withTime.map(function(t){ return renderRow(t, state.activeDate, false); }).join("");
     listAny.innerHTML = noTime.map(function(t){ return renderRow(t, state.activeDate, false); }).join("");
@@ -780,7 +778,7 @@
   function allPending(){
     var out = [];
     Object.keys(state.days).sort().forEach(function(dk){
-      state.days[dk].filter(function(t){ return !t.done; })
+      state.days[dk].filter(function(t){ return !t.done && (PRI[state.sort] === undefined || t.priority === state.sort); })
         .sort(function(a,b){
           if(state.sort === "priority"){ var d = PRI[a.priority] - PRI[b.priority]; if(d) return d; }
           var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0;
@@ -851,7 +849,7 @@
   searchResults.addEventListener("click", handleAction);
   function syncSortUI(){
     Array.prototype.forEach.call(document.querySelectorAll(".sort-row button"), function(b){
-      b.classList.toggle("on", b.getAttribute("data-sort") === (state.sort || "time"));
+      b.classList.toggle("on", b.getAttribute("data-sort") === (PRI[state.sort] !== undefined ? state.sort : "all"));
     });
   }
   document.querySelector(".sort-row").addEventListener("click", function(e){
