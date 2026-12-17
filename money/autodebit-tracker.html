@@ -173,7 +173,7 @@
           <option value="Other">Other</option>
         </select>
       </div>
-      <div class="field" id="ssyAccountField" hidden><label for="ssyAccount">Link to SSY account (optional)</label><select id="ssyAccount"><option value="">No SSY account</option></select><div class="hint" id="ssyStorageHint" role="status"></div></div>
+      <div class="field" id="investmentAccountField" hidden><label for="investmentAccount">Link to investment account (optional)</label><select id="investmentAccount"><option value="">No linked account</option></select><div class="hint" id="investmentStorageHint" role="status"></div></div>
     </div>
     <div class="row">
       <div class="field"><label id="amountLabel">Amount (₹)</label><input type="number" id="payAmount" placeholder="e.g. 15000"></div>
@@ -226,7 +226,8 @@ let selectedCalendarDate = null;
 function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(payments)); }
 
 const SSY_STORAGE_KEY = 'ssy_contributions_v1';
-function isSSYType(type){ return type === 'Investment' || type === 'SIP'; }
+const PPF_STORAGE_KEY = 'ppf_contributions_v1';
+function isInvestmentType(type){ return type === 'Investment' || type === 'SIP'; }
 function validateSSYState(state){
   if(!state || !Array.isArray(state.kids)) throw new Error('SSY storage is malformed: expected an accounts list.');
   state.kids.forEach(kid=>{
@@ -253,40 +254,103 @@ function readSSYState(){
   const state = raw === null ? {kids:[]} : validateSSYState(JSON.parse(raw));
   return {raw, state:validateSSYState(state)};
 }
+function validatePPFState(state){
+  if(!state || !Array.isArray(state.accs)) throw new Error('PPF storage is malformed: expected an accounts list.');
+  state.accs.forEach(account=>{
+    if(!account || typeof account.id !== 'string' || !Array.isArray(account.years)) throw new Error('PPF storage is malformed: an account is invalid.');
+    account.years.forEach(year=>{
+      if(!year || typeof year !== 'object' || (year.linkedContributions !== undefined && !Array.isArray(year.linkedContributions))){
+        throw new Error('PPF storage is malformed: a financial year is invalid.');
+      }
+      (year.linkedContributions || []).forEach(record=>{
+        const match = record && /^(\d{4})-(\d{2})-(\d{2})$/.exec(record.dueDate || '');
+        const date = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
+        if(!record || typeof record.sourceKey !== 'string' || !record.sourceKey || !match ||
+          date.getUTCFullYear() !== Number(match[1]) || date.getUTCMonth() !== Number(match[2]) - 1 || date.getUTCDate() !== Number(match[3]) ||
+          record.amount === null || record.amount === '' || !Number.isFinite(Number(record.amount)) || Number(record.amount) < 0){
+          throw new Error('PPF storage is malformed: a linked contribution is invalid.');
+        }
+      });
+    });
+  });
+  return state;
+}
+function readPPFState(){
+  const raw = localStorage.getItem(PPF_STORAGE_KEY);
+  const state = raw === null ? {accs:[]} : validatePPFState(JSON.parse(raw));
+  return {raw, state:validatePPFState(state)};
+}
 function writeSSYState(state){
   localStorage.setItem(SSY_STORAGE_KEY, JSON.stringify(state));
+}
+function writePPFState(state){
+  localStorage.setItem(PPF_STORAGE_KEY, JSON.stringify(state));
 }
 function restoreStorage(key, raw){
   if(raw === null) localStorage.removeItem(key);
   else localStorage.setItem(key, raw);
 }
-function showSSYAccountOptions(selectedId=''){
-  const field = document.getElementById('ssyAccountField');
-  const select = document.getElementById('ssyAccount');
-  const hint = document.getElementById('ssyStorageHint');
-  const eligible = isSSYType(document.getElementById('payType').value);
+function paymentInvestmentLink(payment){
+  if(payment && typeof payment.investmentLink === 'string') return payment.investmentLink;
+  return payment && payment.ssyKidId ? `ssy:${payment.ssyKidId}` : '';
+}
+function parseInvestmentLink(value){
+  const match = /^(ssy|ppf):(.+)$/.exec(value || '');
+  return match ? {tracker:match[1], accountId:match[2]} : null;
+}
+function showInvestmentAccountOptions(selectedValue=''){
+  const field = document.getElementById('investmentAccountField');
+  const select = document.getElementById('investmentAccount');
+  const hint = document.getElementById('investmentStorageHint');
+  const eligible = isInvestmentType(document.getElementById('payType').value);
   field.hidden = !eligible;
-  select.innerHTML = '<option value="">No SSY account</option>';
+  select.innerHTML = '<option value="">No linked account</option>';
   hint.textContent = '';
   if(!eligible) return;
+  let selectedAvailable = false;
+  const errors = [];
   try {
     const {state} = readSSYState();
-    state.kids.forEach(kid=>{
-      const option = document.createElement('option');
-      option.value = kid.id;
-      option.textContent = kid.name || 'Unnamed kid';
-      select.appendChild(option);
-    });
-    if(selectedId && !state.kids.some(kid=>kid.id === selectedId)){
-      const option = document.createElement('option');
-      option.value = selectedId;
-      option.textContent = 'Previously linked account unavailable';
-      select.appendChild(option);
+    if(state.kids.length){
+      const group = document.createElement('optgroup');
+      group.label = 'SSY accounts';
+      state.kids.forEach(kid=>{
+        const option = document.createElement('option');
+        option.value = `ssy:${kid.id}`;
+        option.textContent = kid.name || 'Unnamed kid';
+        group.appendChild(option);
+        if(option.value === selectedValue) selectedAvailable = true;
+      });
+      select.appendChild(group);
     }
-    select.value = selectedId;
   } catch(error) {
-    hint.textContent = `SSY account list unavailable: ${error.message}`;
+    errors.push(`SSY accounts unavailable: ${error.message}`);
   }
+  try {
+    const {state} = readPPFState();
+    if(state.accs.length){
+      const group = document.createElement('optgroup');
+      group.label = 'PPF accounts';
+      state.accs.forEach(account=>{
+        const option = document.createElement('option');
+        option.value = `ppf:${account.id}`;
+        option.textContent = account.name || 'Unnamed account';
+        group.appendChild(option);
+        if(option.value === selectedValue) selectedAvailable = true;
+      });
+      select.appendChild(group);
+    }
+  } catch(error) {
+    errors.push(`PPF accounts unavailable: ${error.message}`);
+  }
+  if(selectedValue && !selectedAvailable){
+    const option = document.createElement('option');
+    option.value = selectedValue;
+    option.textContent = 'Previously linked account unavailable';
+    select.appendChild(option);
+  }
+  select.value = selectedValue;
+  hint.textContent = errors.join(' ');
 }
 function financialYearFor(dateString){
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString || '');
@@ -298,10 +362,10 @@ function financialYearFor(dateString){
   }
   return month >= 4 ? year : year - 1;
 }
-function linkContribution(payment, sourceKey, dueDate, amount){
+function linkSSYContribution(payment, accountId, sourceKey, dueDate, amount){
   if(!Number.isFinite(amount) || amount <= 0) throw new Error('The linked SSY contribution amount is invalid.');
   const {raw, state} = readSSYState();
-  const kid = state.kids.find(item=>item.id === payment.ssyKidId);
+  const kid = state.kids.find(item=>item.id === accountId);
   if(!kid) throw new Error('The selected SSY account no longer exists.');
   const fy = financialYearFor(dueDate);
   let year = kid.years.find(item=>Number(item.fy) === fy);
@@ -316,6 +380,27 @@ function linkContribution(payment, sourceKey, dueDate, amount){
   if(!alreadyLinked){
     year.linkedContributions.push({id:sourceKey, sourceKey, dueDate, amount, source:'autodebit', sourceName:payment.name});
     writeSSYState(state);
+  }
+  return raw;
+}
+function linkPPFContribution(payment, accountId, sourceKey, dueDate, amount){
+  if(!Number.isFinite(amount) || amount <= 0) throw new Error('The linked PPF contribution amount is invalid.');
+  const {raw, state} = readPPFState();
+  const account = state.accs.find(item=>item.id === accountId);
+  if(!account) throw new Error('The selected PPF account no longer exists.');
+  const fy = financialYearFor(dueDate);
+  let year = account.years.find(item=>Number(item.fy) === fy);
+  if(!year){
+    year = {id:`autodebit-fy-${fy}-${account.id}`, fy:String(fy), mode:'same', same:'', n:'12',
+      months:['','','','','','','','','','','',''], interest:'', rate:'', balance:'', withdrawn:'', collapsed:false};
+    account.years.push(year);
+  }
+  if(!Array.isArray(year.linkedContributions)) year.linkedContributions = [];
+  const alreadyLinked = state.accs.some(item=>item.years.some(existingYear=>
+    Array.isArray(existingYear.linkedContributions) && existingYear.linkedContributions.some(record=>record.sourceKey === sourceKey)));
+  if(!alreadyLinked){
+    year.linkedContributions.push({id:sourceKey, sourceKey, dueDate, amount, source:'autodebit', sourceName:payment.name});
+    writePPFState(state);
   }
   return raw;
 }
@@ -443,14 +528,18 @@ function addPayment(){
     const idx = payments.findIndex(p=>p.id===editingId);
     if(idx > -1){
       payments[idx] = { ...payments[idx], name, type, amount, initialAmount:amount, freq, account, dueDate, method, cycleDay,
-        ssyKidId:isSSYType(type) ? document.getElementById('ssyAccount').value : '',
+        investmentLink:isInvestmentType(type) ? document.getElementById('investmentAccount').value : '',
+        ssyKidId:isInvestmentType(type) && document.getElementById('investmentAccount').value.indexOf('ssy:') === 0
+          ? document.getElementById('investmentAccount').value.slice(4) : '',
         ...(isCreditCardType(type) ? {billAmountUpdatedCycle:latestGeneratedCycle(cycleDay).month} : {}) };
     }
     editingId = null;
     document.getElementById('addBtn').textContent = '+ Add Auto-Debit';
   } else {
     payments.push({ id: Date.now(), name, type, amount, initialAmount:amount, freq, account, dueDate, method, cycleDay,
-      ssyKidId:isSSYType(type) ? document.getElementById('ssyAccount').value : '',
+      investmentLink:isInvestmentType(type) ? document.getElementById('investmentAccount').value : '',
+      ssyKidId:isInvestmentType(type) && document.getElementById('investmentAccount').value.indexOf('ssy:') === 0
+        ? document.getElementById('investmentAccount').value.slice(4) : '',
       ...(isCreditCardType(type) ? {billAmountUpdatedCycle:latestGeneratedCycle(cycleDay).month} : {}) });
   }
   save();
@@ -461,9 +550,9 @@ function addPayment(){
   document.getElementById('payDueDate').value='';
   document.getElementById('payMethod').value='Automated';
   document.getElementById('cycleDay').value='';
-  document.getElementById('ssyAccount').value='';
+  document.getElementById('investmentAccount').value='';
   syncTypeFields();
-  showSSYAccountOptions();
+  showInvestmentAccountOptions();
 
   render();
 }
@@ -480,7 +569,7 @@ function editPayment(id){
   document.getElementById('payMethod').value = p.method || 'Automated';
   document.getElementById('cycleDay').value = p.cycleDay || '';
   syncTypeFields();
-  showSSYAccountOptions(p.ssyKidId || '');
+  showInvestmentAccountOptions(paymentInvestmentLink(p));
   editingId = id;
   document.getElementById('addBtn').textContent = '✓ Update Auto-Debit';
   window.scrollTo({top:0, behavior:'smooth'});
@@ -511,17 +600,27 @@ function markDone(id, expectedDueDate){
     }
   }
   const nextDue = addMonths(p.dueDate, parseInt(p.freq, 10) || 1);
-  const sourceKey = p.ssyKidId && isSSYType(p.type) ? `autodebit:${p.id}:${p.dueDate}` : '';
-  if(sourceKey && historyRecords(p).some(record=>record.ssySourceKey === sourceKey)) return;
+  const investmentLink = isInvestmentType(p.type) ? parseInvestmentLink(paymentInvestmentLink(p)) : null;
+  const sourceKey = investmentLink ? `autodebit:${p.id}:${p.dueDate}` : '';
+  if(sourceKey && historyRecords(p).some(record=>record.investmentSourceKey === sourceKey || record.ssySourceKey === sourceKey)) return;
   const history = [...historyRecords(p), { dueDate: p.dueDate, amount: p.amount, nextAmount,
-    ...(sourceKey ? {ssySourceKey:sourceKey, ssyKidId:p.ssyKidId} : {}) }];
+    ...(sourceKey ? {investmentSourceKey:sourceKey, investmentTracker:investmentLink.tracker,
+      investmentAccountId:investmentLink.accountId,
+      ...(investmentLink.tracker === 'ssy' ? {ssySourceKey:sourceKey, ssyKidId:investmentLink.accountId} : {})} : {}) }];
   const previousPayments = payments;
-  let previousSSYRaw = null;
-  let ssyWasWritten = false;
+  let previousLinkedRaw = null;
+  let linkedStorageKey = '';
+  let linkedWasWritten = false;
   try {
     if(sourceKey){
-      previousSSYRaw = linkContribution(p, sourceKey, p.dueDate, Number(p.amount));
-      ssyWasWritten = true;
+      if(investmentLink.tracker === 'ssy'){
+        linkedStorageKey = SSY_STORAGE_KEY;
+        previousLinkedRaw = linkSSYContribution(p, investmentLink.accountId, sourceKey, p.dueDate, Number(p.amount));
+      }else{
+        linkedStorageKey = PPF_STORAGE_KEY;
+        previousLinkedRaw = linkPPFContribution(p, investmentLink.accountId, sourceKey, p.dueDate, Number(p.amount));
+      }
+      linkedWasWritten = true;
     }
     payments = [...payments];
     payments[idx] = { ...p, amount: nextAmount, lastPaid: p.dueDate, dueDate: nextDue, history,
@@ -532,9 +631,9 @@ function markDone(id, expectedDueDate){
     save();
   } catch(error) {
     payments = previousPayments;
-    if(ssyWasWritten){
-      try { restoreStorage(SSY_STORAGE_KEY, previousSSYRaw); }
-      catch(rollbackError){ alert(`Payment was not marked done. SSY save failed and rollback also failed: ${rollbackError.message}`); render(); return; }
+    if(linkedWasWritten){
+      try { restoreStorage(linkedStorageKey, previousLinkedRaw); }
+      catch(rollbackError){ alert(`Payment was not marked done. Linked contribution rollback failed: ${rollbackError.message}`); render(); return; }
     }
     alert(`Payment was not marked done: ${error.message}`);
     render();
@@ -551,19 +650,27 @@ function undoDone(id){
   const history = [...historyRecords(p)];
   const previous = history.pop();
   const previousPayments = payments;
-  let previousSSYRaw = null;
-  let ssyWasWritten = false;
+  let previousLinkedRaw = null;
+  let linkedStorageKey = '';
+  let linkedWasWritten = false;
   try {
-    if(previous.ssySourceKey){
-      const {raw, state} = readSSYState();
-      previousSSYRaw = raw;
-      state.kids.forEach(kid=>kid.years.forEach(year=>{
+    const sourceKey = previous.investmentSourceKey || previous.ssySourceKey;
+    const tracker = previous.investmentTracker || (previous.ssySourceKey ? 'ssy' : '');
+    if(sourceKey && (tracker === 'ssy' || tracker === 'ppf')){
+      linkedStorageKey = tracker === 'ssy' ? SSY_STORAGE_KEY : PPF_STORAGE_KEY;
+      const {raw, state} = tracker === 'ssy' ? readSSYState() : readPPFState();
+      previousLinkedRaw = raw;
+      const accounts = tracker === 'ssy' ? state.kids : state.accs;
+      accounts.forEach(account=>account.years.forEach(year=>{
         if(Array.isArray(year.linkedContributions)){
-          year.linkedContributions = year.linkedContributions.filter(record=>record.sourceKey !== previous.ssySourceKey);
+          year.linkedContributions = year.linkedContributions.filter(record=>record.sourceKey !== sourceKey);
         }
       }));
-      if(raw !== null) writeSSYState(state);
-      ssyWasWritten = raw !== null;
+      if(raw !== null){
+        if(tracker === 'ssy') writeSSYState(state);
+        else writePPFState(state);
+      }
+      linkedWasWritten = raw !== null;
     }
     payments = [...payments];
     payments[idx] = {
@@ -576,8 +683,8 @@ function undoDone(id){
     save();
   } catch(error) {
     payments = previousPayments;
-    if(ssyWasWritten){
-      try { restoreStorage(SSY_STORAGE_KEY, previousSSYRaw); }
+    if(linkedWasWritten){
+      try { restoreStorage(linkedStorageKey, previousLinkedRaw); }
       catch(rollbackError){ alert(`Undo failed. Auto-debit save failed and rollback also failed: ${rollbackError.message}`); render(); return; }
     }
     alert(`Undo failed: ${error.message}`);
@@ -808,7 +915,8 @@ function render(){
     const latestRecord = history[history.length - 1];
     const canUndoPaidRecord = isPaid && latestRecord && latestRecord.dueDate === paidRecord.dueDate &&
       Number(latestRecord.amount || 0) === Number(paidRecord.amount || 0) &&
-      latestRecord.ssySourceKey === paidRecord.ssySourceKey;
+      (latestRecord.investmentSourceKey || latestRecord.ssySourceKey) ===
+        (paidRecord.investmentSourceKey || paidRecord.ssySourceKey);
     const controls = isPaid
       ? canUndoPaidRecord ? `<button class="del" style="color:var(--warn);" onclick="event.stopPropagation(); undoDone(${p.id})">Undo</button>` : ''
       : `
@@ -844,18 +952,18 @@ function render(){
 
   document.getElementById('paymentsListTitle').textContent = `Your Auto-Debits · ${monthTitle}`;
   if(isPastMonth){
-    container.innerHTML = paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments were marked done in this month.', true) +
-      paymentGroup(`Unpaid in ${monthTitle}`, pendingPayments, 'No unpaid debits in this month.', false);
+    container.innerHTML = paymentGroup(`Unpaid in ${monthTitle}`, pendingPayments, 'No unpaid debits in this month.', false) +
+      paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments were marked done in this month.', true);
   } else if(isCurrentMonth){
-    container.innerHTML = paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments marked done yet this month.', true) +
-      paymentGroup(`Pending in ${monthTitle}`, pendingPayments, 'No pending debits this month.', false);
+    container.innerHTML = paymentGroup(`Pending in ${monthTitle}`, pendingPayments, 'No pending debits this month.', false) +
+      paymentGroup(`Paid in ${monthTitle}`, paidEntries, 'No payments marked done yet this month.', true);
   } else {
     container.innerHTML = paymentGroup(`Scheduled for ${monthTitle}`, pendingPayments, 'No debits are scheduled for this month.', false);
   }
 }
 
 document.getElementById('payType').addEventListener('change', syncTypeFields);
-document.getElementById('payType').addEventListener('change', ()=>showSSYAccountOptions());
+document.getElementById('payType').addEventListener('change', ()=>showInvestmentAccountOptions());
 document.getElementById('previousMonth').addEventListener('click', ()=>{
   calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
   render();
@@ -866,7 +974,7 @@ document.getElementById('nextMonth').addEventListener('click', ()=>{
 });
 
 syncTypeFields();
-showSSYAccountOptions();
+showInvestmentAccountOptions();
 render();
 </script>
 </body>
