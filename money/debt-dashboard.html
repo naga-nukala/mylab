@@ -61,6 +61,12 @@
   .lump-line{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #334155;}
   .lump-line:last-child{border-bottom:none;}
   .empty{text-align:center;color:var(--sub);font-size:13px;padding:20px;}
+  .precharge-list{display:flex;flex-direction:column;gap:6px;margin:8px 0;}
+  .precharge-row{display:flex;gap:6px;align-items:end;}
+  .precharge-row .field{min-width:0;}
+  .precharge-row button{width:32px;height:36px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:var(--bad);cursor:pointer;}
+  .precharge-total{font-size:12px;color:var(--acc);text-align:right;margin-top:4px;}
+  button.add-charge{padding:7px 10px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:var(--acc);font-size:12px;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -77,6 +83,7 @@
       <div class="dash-stat"><div class="n" id="dTotalEMI">₹0</div><div class="l">Monthly Payment Total</div></div>
       <div class="dash-stat"><div class="n" id="dInterestDay">₹0/day</div><div class="l">🔥 Interest Burning</div></div>
       <div class="dash-stat"><div class="n" id="dFreedom">--</div><div class="l">Debt-Free By</div></div>
+      <div class="dash-stat"><div class="n" id="dPreCharges">₹0</div><div class="l">Pre-Charges</div></div>
     </div>
   </div>
 
@@ -127,6 +134,13 @@
       <div class="field"><label>Min Payment (% of balance)</label><input type="number" id="minPct" value="5"></div>
     </div>
 
+    <div id="preChargesSection">
+      <label style="color:var(--txt);font-weight:700;">Pre Charges</label>
+      <div class="precharge-list" id="preChargeList"></div>
+      <button type="button" class="add-charge" onclick="addPreChargeRow('',0)">+ Add Charge</button>
+      <div class="precharge-total" id="preChargeTotal">Total: ₹0</div>
+    </div>
+
     <button class="add" id="loanAddBtn" onclick="saveLoan()">+ Add Loan</button>
   </div>
 
@@ -154,11 +168,21 @@ const TYPE_META = {
   other:     {icon:'📄', label:'Other', kind:'emi'}
 };
 
-const STORAGE_KEY = 'debt_dashboard_loans_v3';
-let loans = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+const PRE_CHARGE_DEFAULTS = {
+  home: ['Processing Fee','Legal Fee','Property Valuation Fee','Documentation Fee'],
+  car: ['Processing Fee','Documentation Fee','Hypothecation Fee'],
+  personal: ['Processing Fee','Documentation Fee','Insurance Premium'],
+  creditcard: ['Annual Fee','Joining Fee','Statement/Replacement Fee'],
+  gold: ['Processing Fee','Appraiser Charges','Valuation Fee','Documentation Fee'],
+  other: ['Processing Fee','Documentation Fee']
+};
+
+const STORAGE_KEY = 'debt_dashboard_loans_v4';
+let loans = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('debt_dashboard_loans_v3') || '[]');
 let selectedType = 'home';
 let editingId = null;
 let openWhatIfId = null;
+let preChargeCategory = 'home';
 
 function saveLoans(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(loans)); }
 function todayStr(){ return new Date().toISOString().split('T')[0]; }
@@ -205,6 +229,53 @@ function renderTypeGrid(){
   document.getElementById('manualOutstandingRow').style.display = (kind!=='emi' || document.getElementById('useManualOutstandingEmi').checked) ? 'flex' : 'none';
   document.getElementById('minPctRow').style.display = kind==='revolving' ? 'flex' : 'none';
 }
+function renderPreChargeFields(charges){
+  const list = document.getElementById('preChargeList');
+  const rows = charges && charges.length ? charges : PRE_CHARGE_DEFAULTS[selectedType].map(name=>({name,amount:0}));
+  list.innerHTML = rows.map((charge,index)=>`
+    <div class="precharge-row">
+      <div class="field"><label>Charge Name</label><input type="text" class="precharge-name" value="${escapeHtml(charge.name || '')}" placeholder="e.g. Processing Fee"></div>
+      <div class="field"><label>Amount (₹)</label><input type="number" class="precharge-amount" value="${charge.amount || ''}" min="0" oninput="updatePreChargeTotal()"></div>
+      <button type="button" onclick="removePreChargeRow(${index})" aria-label="Remove charge">✕</button>
+    </div>
+  `).join('');
+  updatePreChargeTotal();
+}
+function escapeHtml(value){
+  return String(value).replace(/[&<>"']/g, char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
+}
+function addPreChargeRow(name,amount){
+  const list = document.getElementById('preChargeList');
+  list.insertAdjacentHTML('beforeend',`
+    <div class="precharge-row">
+      <div class="field"><label>Charge Name</label><input type="text" class="precharge-name" value="${escapeHtml(name || '')}" placeholder="e.g. Processing Fee"></div>
+      <div class="field"><label>Amount (₹)</label><input type="number" class="precharge-amount" value="${amount || ''}" min="0" oninput="updatePreChargeTotal()"></div>
+      <button type="button" onclick="this.closest('.precharge-row').remove();updatePreChargeTotal()" aria-label="Remove charge">✕</button>
+    </div>
+  `);
+  updatePreChargeTotal();
+}
+function removePreChargeRow(index){
+  const rows = document.querySelectorAll('.precharge-row');
+  if(rows[index]) rows[index].remove();
+  updatePreChargeTotal();
+}
+function collectPreCharges(){
+  const names = [...document.querySelectorAll('.precharge-name')];
+  const amounts = [...document.querySelectorAll('.precharge-amount')];
+  return names.map((input,index)=>({
+    name: input.value.trim(),
+    amount: parseFloat(amounts[index]?.value) || 0
+  })).filter(charge=>charge.name && charge.amount>0);
+}
+function getPreChargeTotal(loan){
+  return (loan.preCharges || []).reduce((sum,charge)=>sum+(parseFloat(charge.amount)||0),0);
+}
+function updatePreChargeTotal(){
+  let total=0;
+  document.querySelectorAll('.precharge-amount').forEach(input=>total+=(parseFloat(input.value)||0));
+  document.getElementById('preChargeTotal').textContent=`Total: ₹${total.toLocaleString('en-IN',{maximumFractionDigits:0})}`;
+}
 function toggleManualOutstandingEmi(){
   const checked = document.getElementById('useManualOutstandingEmi').checked;
   document.getElementById('manualOutstandingRow').style.display = checked ? 'flex' : 'none';
@@ -212,6 +283,10 @@ function toggleManualOutstandingEmi(){
 function selectType(key){
   selectedType = key;
   renderTypeGrid();
+  if(preChargeCategory!==key){
+    preChargeCategory=key;
+    renderPreChargeFields(null);
+  }
 }
 function getSelectedKind(){
   if(selectedType==='other') return document.getElementById('loanKindOverride').value;
@@ -254,7 +329,7 @@ function saveLoan(){
   if(kind!=='emi' && manualOutstanding<=0) return;
   if(kind==='emi' && manualOverride && manualOutstanding<=0) return;
 
-  const loanData = { type:selectedType, kind, lender, originalAmount, rate, startDate, tenureMonths, customEmi:emiAmountInput, manualOutstanding, manualOverride, minPct };
+  const loanData = { type:selectedType, kind, lender, originalAmount, rate, startDate, tenureMonths, customEmi:emiAmountInput, manualOutstanding, manualOverride, minPct, preCharges:collectPreCharges() };
 
   if(editingId!==null){
     const idx = loans.findIndex(l=>l.id===editingId);
@@ -268,6 +343,8 @@ function saveLoan(){
 
   ['lender','originalAmount','rate','startDate','tenureMonths','emiAmount','manualOutstanding'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('emiPreview').textContent = '';
+  preChargeCategory=selectedType;
+  renderPreChargeFields(null);
 
   renderAll();
 }
@@ -276,7 +353,9 @@ function editLoan(id){
   const l = loans.find(l=>l.id===id);
   if(!l) return;
   selectedType = l.type;
+  preChargeCategory = l.type;
   renderTypeGrid();
+  renderPreChargeFields(l.preCharges && l.preCharges.length ? l.preCharges : null);
   if(l.type==='other') document.getElementById('loanKindOverride').value = l.kind;
   document.getElementById('lender').value = l.lender;
   document.getElementById('originalAmount').value = l.originalAmount;
@@ -360,11 +439,12 @@ function simulateSingleLoan(loan, outstanding, opts){
 
 // ---------- Dashboard rendering ----------
 function renderDashboard(){
-  let totalOutstanding=0, totalMonthly=0, totalDailyInterest=0;
+  let totalOutstanding=0, totalMonthly=0, totalDailyInterest=0, totalPreCharges=0;
   loans.forEach(l=>{
     const out = getOutstanding(l);
     totalOutstanding += out;
     totalDailyInterest += out*(l.rate/100/365);
+    totalPreCharges += getPreChargeTotal(l);
     if(l.kind==='emi') totalMonthly += getEMI(l);
     else if(l.kind==='bullet') totalMonthly += out*(l.rate/100/12);
     else totalMonthly += out*(l.minPct/100);
@@ -373,6 +453,7 @@ function renderDashboard(){
   document.getElementById('dTotalOutstanding').textContent = '₹'+totalOutstanding.toLocaleString('en-IN',{maximumFractionDigits:0});
   document.getElementById('dTotalEMI').textContent = '₹'+totalMonthly.toLocaleString('en-IN',{maximumFractionDigits:0});
   document.getElementById('dInterestDay').textContent = '₹'+totalDailyInterest.toFixed(0)+'/day';
+  document.getElementById('dPreCharges').textContent = '₹'+totalPreCharges.toLocaleString('en-IN',{maximumFractionDigits:0});
 
   // portfolio freedom simulation (no extra, avalanche order doesn't matter since no extra)
   let maxMonths=0;
@@ -404,6 +485,11 @@ function renderLoans(){
     const nextDue = l.kind==='emi' ? fmtMonthYear(getNextDueDate(l)) : '—';
     const meta = TYPE_META[l.type];
     const monthlyAmt = l.kind==='emi' ? getEMI(l) : l.kind==='bullet' ? out*(l.rate/100/12) : out*(l.minPct/100);
+    const preChargeTotal = getPreChargeTotal(l);
+    const preChargeDetails = (l.preCharges || [])
+      .filter(charge=>charge.amount>0)
+      .map(charge=>`${charge.name}: ₹${Number(charge.amount).toLocaleString('en-IN',{maximumFractionDigits:0})}`)
+      .join(' • ');
 
     let whatifHtml = '';
     if(openWhatIfId === l.id){
@@ -434,6 +520,7 @@ function renderLoans(){
         <div class="bar-text"><span>${progress.toFixed(0)}% ${l.kind==='bullet'?'of tenure elapsed':'paid off'}</span><span>Outstanding ₹${out.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
         <div class="loan-meta">
           Monthly: ₹${monthlyAmt.toFixed(0)}${nextDue!=='—'?` • Next: ${nextDue}`:''}
+          ${preChargeTotal>0?`<br>Pre-Charges: ₹${preChargeTotal.toLocaleString('en-IN',{maximumFractionDigits:0})}${preChargeDetails?` — ${preChargeDetails}`:''}`:''}
         </div>
         <div class="loan-actions">
           <button class="primary" onclick="toggleWhatIf(${l.id})">⚡ What If</button>
@@ -517,6 +604,7 @@ function renderAll(){
 }
 
 renderTypeGrid();
+renderPreChargeFields(null);
 document.getElementById('startDate').max = todayStr();
 renderAll();
 </script>

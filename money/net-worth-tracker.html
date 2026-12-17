@@ -3,9 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#a7e8c5">
-<link rel="manifest" href="manifest.webmanifest">
-<script src="pwa.js" defer></script>
 <title>Net Worth Tracker</title>
 <style>
   :root{
@@ -30,6 +27,14 @@
   .sum-box .val{font-size:17px; font-weight:700; margin-top:3px;}
   .sum-box.assets .val{color:var(--accent);}
   .sum-box.liab .val{color:var(--liab);}
+  .sum-box.liquid .val{color:#38bdf8;}
+  .sum-box.illiquid .val{color:#c084fc;}
+  .sum-box .pct{font-size:11px; color:var(--muted); margin-top:2px;}
+  .liq-bar{display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--card2); margin:-6px 0 16px;}
+  .liq-bar .lq{background:#38bdf8;} .liq-bar .il{background:#c084fc;}
+  .liq-tag{display:inline-block; font-size:10px; padding:1px 7px; border-radius:6px; margin-right:6px; font-weight:600;}
+  .liq-tag.liquid{background:#0c2a3a; color:#38bdf8;}
+  .liq-tag.illiquid{background:#2d1b3f; color:#c084fc;}
   .tabs{display:flex; gap:8px; margin-bottom:14px;}
   .tab{flex:1; padding:10px; text-align:center; border-radius:8px; background:var(--card);
     border:1px solid var(--border); color:var(--muted); font-size:13px; font-weight:600; cursor:pointer;}
@@ -103,6 +108,11 @@
   <div class="sum-box assets"><div class="lbl">Assets</div><div class="val" id="totalAssets">₹0</div></div>
   <div class="sum-box liab"><div class="lbl">Liabilities</div><div class="val" id="totalLiab">₹0</div></div>
 </div>
+<div class="summary-row">
+  <div class="sum-box liquid"><div class="lbl">Liquid Assets</div><div class="val" id="totalLiquid">₹0</div><div class="pct" id="liquidPct">0%</div></div>
+  <div class="sum-box illiquid"><div class="lbl">Illiquid Assets</div><div class="val" id="totalIlliquid">₹0</div><div class="pct" id="illiquidPct">0%</div></div>
+</div>
+<div class="liq-bar" id="liqBar"><div class="lq" id="liqBarL" style="width:0%"></div><div class="il" id="liqBarI" style="width:0%"></div></div>
 
 <div class="tabs">
   <div class="tab active" id="tabAssets" onclick="switchTab('assets')">Assets</div>
@@ -122,7 +132,7 @@
     <div class="row">
       <div>
         <label>Category</label>
-        <select id="assetCategory">
+        <select id="assetCategory" onchange="suggestLiquidity()">
           <option>Cash & Bank</option>
           <option>Investments</option>
           <option>Real Estate</option>
@@ -135,6 +145,15 @@
       <div>
         <label>Value (₹)</label>
         <input type="number" id="assetValue" placeholder="0" step="0.01">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Liquidity</label>
+        <select id="assetLiquidity">
+          <option value="Liquid">Liquid (cash in a few days)</option>
+          <option value="Illiquid">Illiquid (hard to sell quickly)</option>
+        </select>
       </div>
     </div>
     <button class="btn btn-primary" id="assetSaveBtn" onclick="saveAsset()">+ Add Asset</button>
@@ -240,19 +259,26 @@ function switchTab(tab){
 }
 
 // ---------- ASSETS ----------
+const DEFAULT_LIQUID = ['Cash & Bank','Investments'];
+function defaultLiquidity(category){ return DEFAULT_LIQUID.includes(category) ? 'Liquid' : 'Illiquid'; }
+function liquidityOf(a){ return a.liquidity || defaultLiquidity(a.category); }
+function suggestLiquidity(){
+  document.getElementById('assetLiquidity').value = defaultLiquidity(document.getElementById('assetCategory').value);
+}
 function saveAsset(){
   const name = document.getElementById('assetName').value.trim();
   const category = document.getElementById('assetCategory').value;
   const value = parseFloat(document.getElementById('assetValue').value);
-  if(!name || isNaN(value) || value < 0){ alert('Enter asset name and a valid value.'); return; }
+  const liquidity = document.getElementById('assetLiquidity').value;
+  if(!name || isNaN(value) || value < 0){ showToast('Enter asset name and a valid value.'); return; }
 
   if(editingAssetId){
     const a = assets.find(x => x.id === editingAssetId);
-    a.name = name; a.category = category; a.value = value;
+    a.name = name; a.category = category; a.value = value; a.liquidity = liquidity;
     editingAssetId = null;
     document.getElementById('assetSaveBtn').textContent = '+ Add Asset';
   } else {
-    assets.push({ id: uid(), name, category, value });
+    assets.push({ id: uid(), name, category, value, liquidity });
   }
   saveAll();
   clearAssetForm();
@@ -261,12 +287,14 @@ function saveAsset(){
 function clearAssetForm(){
   document.getElementById('assetName').value = '';
   document.getElementById('assetValue').value = '';
+  suggestLiquidity();
 }
 function editAsset(id){
   const a = assets.find(x => x.id === id);
   if(!a) return;
   document.getElementById('assetName').value = a.name;
   document.getElementById('assetCategory').value = a.category;
+  document.getElementById('assetLiquidity').value = liquidityOf(a);
   document.getElementById('assetValue').value = a.value;
   editingAssetId = id;
   document.getElementById('assetSaveBtn').textContent = '✓ Update Asset';
@@ -285,7 +313,7 @@ function saveLiab(){
   const name = document.getElementById('liabName').value.trim();
   const category = document.getElementById('liabCategory').value;
   const value = parseFloat(document.getElementById('liabValue').value);
-  if(!name || isNaN(value) || value < 0){ alert('Enter liability name and a valid amount.'); return; }
+  if(!name || isNaN(value) || value < 0){ showToast('Enter liability name and a valid amount.'); return; }
 
   if(editingLiabId){
     const l = liabs.find(x => x.id === editingLiabId);
@@ -327,14 +355,16 @@ function saveSnapshot(){
   const totalL = liabs.reduce((s,l)=>s+l.value,0);
   const nw = totalA - totalL;
   const today = new Date().toISOString().slice(0,10);
-  const snapAssets = assets.map(a => ({name:a.name, category:a.category, value:a.value}));
+  const snapAssets = assets.map(a => ({name:a.name, category:a.category, value:a.value, liquidity:liquidityOf(a)}));
+  const liquidTotal = assets.filter(a => liquidityOf(a)==='Liquid').reduce((t,a)=>t+a.value,0);
   const snapLiabs = liabs.map(l => ({name:l.name, category:l.category, value:l.value}));
   const existing = snapshots.find(s => s.date === today);
   if(existing){
     existing.assets = totalA; existing.liab = totalL; existing.nw = nw;
     existing.assetList = snapAssets; existing.liabList = snapLiabs;
+    existing.liquid = liquidTotal; existing.illiquid = totalA - liquidTotal;
   } else {
-    snapshots.push({ date: today, assets: totalA, liab: totalL, nw, assetList: snapAssets, liabList: snapLiabs });
+    snapshots.push({ date: today, assets: totalA, liab: totalL, nw, liquid: liquidTotal, illiquid: totalA - liquidTotal, assetList: snapAssets, liabList: snapLiabs });
   }
   saveAll();
   renderSnapshots();
@@ -368,7 +398,7 @@ function renderSnapshots(){
       deltaHtml = `<span class="sdelta ${cls}">${sign}${fmt(delta)}</span>`;
     }
     const safeId = s.date;
-    const assetRows = (s.assetList||[]).map(a => `<div class="detail-row"><span>${escapeHtml(a.name)} <span class="detail-cat">(${escapeHtml(a.category)})</span></span><span class="detail-amt assets">${fmt(a.value)}</span></div>`).join('') || '<div class="detail-row empty-row">No assets recorded</div>';
+    const assetRows = (s.assetList||[]).map(a => `<div class="detail-row"><span>${escapeHtml(a.name)} <span class="detail-cat">(${escapeHtml(a.category)}${a.liquidity ? ', ' + escapeHtml(a.liquidity) : ''})</span></span><span class="detail-amt assets">${fmt(a.value)}</span></div>`).join('') || '<div class="detail-row empty-row">No assets recorded</div>';
     const liabRows = (s.liabList||[]).map(l => `<div class="detail-row"><span>${escapeHtml(l.name)} <span class="detail-cat">(${escapeHtml(l.category)})</span></span><span class="detail-amt liab">${fmt(l.value)}</span></div>`).join('') || '<div class="detail-row empty-row">No liabilities recorded</div>';
     return `
       <div class="snapshot-row-wrap">
@@ -383,7 +413,7 @@ function renderSnapshots(){
           </div>
         </div>
         <div class="snapshot-detail hidden" id="detail-${safeId}">
-          <div class="detail-section-title">Assets (${fmt(s.assets)})</div>
+          <div class="detail-section-title">Assets (${fmt(s.assets)})${s.liquid !== undefined ? ' · Liquid ' + fmt(s.liquid) + ' · Illiquid ' + fmt(s.illiquid) : ''}</div>
           ${assetRows}
           <div class="detail-section-title">Liabilities (${fmt(s.liab)})</div>
           ${liabRows}
@@ -410,6 +440,17 @@ function renderAll(){
   document.getElementById('netWorthAmount').textContent = fmt(nw);
   document.getElementById('netWorthCard').classList.toggle('negative', nw < 0);
 
+  const liquid = assets.filter(a => liquidityOf(a)==='Liquid').reduce((t,a)=>t+a.value,0);
+  const illiquid = totalA - liquid;
+  const lp = totalA > 0 ? (liquid/totalA)*100 : 0;
+  const ip = totalA > 0 ? (illiquid/totalA)*100 : 0;
+  document.getElementById('totalLiquid').textContent = fmt(liquid);
+  document.getElementById('totalIlliquid').textContent = fmt(illiquid);
+  document.getElementById('liquidPct').textContent = lp.toFixed(0) + '% of assets';
+  document.getElementById('illiquidPct').textContent = ip.toFixed(0) + '% of assets';
+  document.getElementById('liqBarL').style.width = lp + '%';
+  document.getElementById('liqBarI').style.width = ip + '%';
+
   renderGroup('assetList', assets, 'assets', editAsset, deleteAsset);
   renderGroup('liabList', liabs, 'liab', editLiab, deleteLiab);
 }
@@ -433,6 +474,7 @@ function renderGroup(containerId, items, kind, editFn, delFn){
           <div class="entry">
             <div class="entry-info">
               <div class="entry-name">${escapeHtml(it.name)}</div>
+              ${kind==='assets' ? `<div class="entry-meta"><span class="liq-tag ${liquidityOf(it).toLowerCase()}">${liquidityOf(it)}</span></div>` : ''}
             </div>
             <div class="entry-amount ${kind}">${fmt(it.value)}</div>
             <div class="entry-actions">
@@ -448,7 +490,10 @@ function renderGroup(containerId, items, kind, editFn, delFn){
 function formatDate(d){
   const dt = new Date(d);
   if(isNaN(dt)) return d;
-  return dt.toLocaleDateString('en-IN', {day:'2-digit', month:'short', year:'numeric'});
+  const day = dt.getDate();
+  const suf = (day % 10 === 1 && day !== 11) ? 'st' : (day % 10 === 2 && day !== 12) ? 'nd' : (day % 10 === 3 && day !== 13) ? 'rd' : 'th';
+  const mon = dt.toLocaleDateString('en-IN', {month:'short'});
+  return day + suf + ' ' + mon + ' ' + dt.getFullYear();
 }
 
 renderAll();
