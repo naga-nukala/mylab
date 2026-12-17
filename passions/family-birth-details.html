@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Family Birth Details</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1412">
+<style>
+:root{--bg:#0f1412;--card:#18201c;--card2:#1f2924;--line:#2c3932;--tx:#e8f1ec;--mut:#8fa399;--mint:#a7e8c5;--coral:#ff8c70}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;padding-bottom:80px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-size:20px;margin:0 0 12px;color:var(--mint)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.sum{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.sum b{font-size:22px;color:var(--mint)}
+.sum small{color:var(--mut);display:block}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;color-scheme:dark}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--mint)}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+details{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+summary{padding:10px;cursor:pointer;font-size:13px;color:var(--mint)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--tx);border-radius:999px;padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--mint);color:#0f1412;border-color:var(--mint);font-weight:600}
+.btn{border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--mint);color:#0f1412}
+.btn.ghost{background:transparent;color:var(--tx);border:1px solid var(--line)}
+.btn.sm{padding:6px 12px;font-size:13px}
+.btn.del.armed{background:var(--coral);color:#0f1412;border-color:var(--coral)}
+.btn.del{color:var(--coral);border-color:var(--coral);background:transparent}
+.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.name{font-size:17px;font-weight:700}
+.meta{color:var(--mut);font-size:13px;margin-top:2px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card2)}
+.tag.r{color:var(--mint)}.tag.n{color:var(--coral)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin-top:8px;font-size:14px}
+.kv span:nth-child(odd){color:var(--mut)}
+.compat{margin-top:8px;font-size:13px}.compat span{color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:24px}
+.tools{display:flex;gap:8px;margin-bottom:12px}
+.tools input{flex:1}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--mint);color:var(--tx);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.show{opacity:1}
+@media (hover:hover) and (pointer:fine){.chip:hover{border-color:var(--mint)}.btn:hover{filter:brightness(1.1)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Family Birth Details</h1>
+
+<div class="card sum">
+  <div><b id="sCount">0</b><small>members</small></div>
+  <div class="actions" style="margin:0">
+    <button class="btn ghost sm" data-act="export">Export</button>
+    <button class="btn ghost sm" data-act="import">Import</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</div>
+
+<div class="card" id="formCard">
+  <div id="formTitle" style="font-weight:700;color:var(--mint)">Add member</div>
+  <label for="fName">Name</label>
+  <input id="fName" type="text" autocomplete="off">
+  <div class="row">
+    <div><label for="fDate">Date of birth</label><input id="fDate" type="date"></div>
+    <div><label for="fTime">Time of birth</label><input id="fTime" type="time"></div>
+  </div>
+  <div class="row">
+    <div><label for="fRasi">Rasi</label><select id="fRasi"></select></div>
+    <div><label for="fNak">Nakshatra</label><select id="fNak"></select></div>
+  </div>
+  <label for="fPlace">Born place</label>
+  <input id="fPlace" type="text" autocomplete="off">
+  <details>
+    <summary>Compatible Rasis for marriage <span id="cRCount"></span></summary>
+    <div class="chips" id="cRasi"></div>
+  </details>
+  <details>
+    <summary>Compatible Nakshatras for marriage <span id="cNCount"></span></summary>
+    <div class="chips" id="cNak"></div>
+  </details>
+  <label for="fNote">Compatibility notes (optional)</label>
+  <textarea id="fNote" rows="2"></textarea>
+  <div class="actions">
+    <button class="btn" data-act="save" id="saveBtn">Add</button>
+    <button class="btn ghost" data-act="cancel" id="cancelBtn" hidden>Cancel</button>
+  </div>
+</div>
+
+<div class="tools"><input id="q" type="search" placeholder="Search name, rasi, nakshatra, place"></div>
+<div id="list"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const KEY='as_family_births_v1';
+const RASI=['Mesha','Vrishabha','Mithuna','Karka','Simha','Kanya','Tula','Vrischika','Dhanu','Makara','Kumbha','Meena'];
+const NAK=['Ashwini','Bharani','Krittika','Rohini','Mrigashira','Ardra','Punarvasu','Pushya','Ashlesha','Magha','Purva Phalguni','Uttara Phalguni','Hasta','Chitra','Swati','Vishakha','Anuradha','Jyeshtha','Moola','Purva Ashadha','Uttara Ashadha','Shravana','Dhanishta','Shatabhisha','Purva Bhadrapada','Uttara Bhadrapada','Revati'];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const $=id=>document.getElementById(id);
+let items=[],editId=null,cR=new Set(),cN=new Set(),armed=null,armT=null,toastT=null;
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))items=s.items}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({items}))}catch(e){toast('Could not save')}}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1800)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function ord(n){const v=n%100;if(v>=11&&v<=13)return n+'th';return n+(['th','st','nd','rd'][n%10]||'th')}
+function fmtDate(d){if(!d)return '';const[y,m,dd]=d.split('-').map(Number);return ord(dd)+' '+MON[m-1]+' '+y}
+function fmtTime(t){if(!t)return '';let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap}
+
+function buildChips(){
+  $('cRasi').innerHTML=RASI.map(r=>`<button type="button" class="chip" data-chip="r" data-v="${r}">${r}</button>`).join('');
+  $('cNak').innerHTML=NAK.map(n=>`<button type="button" class="chip" data-chip="n" data-v="${n}">${n}</button>`).join('');
+  $('fRasi').innerHTML='<option value="">Select</option>'+RASI.map(r=>`<option>${r}</option>`).join('');
+  $('fNak').innerHTML='<option value="">Select</option>'+NAK.map(n=>`<option>${n}</option>`).join('');
+}
+function syncChips(){
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',(c.dataset.chip==='r'?cR:cN).has(c.dataset.v)));
+  $('cRCount').textContent=cR.size?'('+cR.size+')':'';
+  $('cNCount').textContent=cN.size?'('+cN.size+')':'';
+}
+function resetForm(){
+  editId=null;cR=new Set();cN=new Set();
+  ['fName','fDate','fTime','fRasi','fNak','fPlace','fNote'].forEach(i=>$(i).value='');
+  $('formTitle').textContent='Add member';$('saveBtn').textContent='Add';$('cancelBtn').hidden=true;
+  syncChips();
+}
+function render(){
+  $('sCount').textContent=items.length;
+  const q=$('q').value.trim().toLowerCase();
+  const rows=items.filter(i=>!q||[i.name,i.rasi,i.nak,i.place].join(' ').toLowerCase().includes(q));
+  if(!rows.length){$('list').innerHTML='<div class="empty">'+(items.length?'No matches':'No members yet. Add one above.')+'</div>';return}
+  $('list').innerHTML=rows.map(i=>{
+    const dt=[fmtDate(i.date),fmtTime(i.time)].filter(Boolean).join(', ');
+    return `<div class="card" data-id="${i.id}">
+      <div class="name">${esc(i.name)}</div>
+      <div class="meta">${esc(dt)}${i.place?(dt?' · ':'')+esc(i.place):''}</div>
+      <div class="tags">${i.rasi?`<span class="tag r">Rasi: ${esc(i.rasi)}</span>`:''}${i.nak?`<span class="tag n">Nakshatra: ${esc(i.nak)}</span>`:''}</div>
+      ${(i.cR.length||i.cN.length||i.note)?`<div class="compat">
+        ${i.cR.length?`<div><span>Compatible Rasis:</span> ${esc(i.cR.join(', '))}</div>`:''}
+        ${i.cN.length?`<div><span>Compatible Nakshatras:</span> ${esc(i.cN.join(', '))}</div>`:''}
+        ${i.note?`<div><span>Notes:</span> ${esc(i.note)}</div>`:''}</div>`:''}
+      <div class="actions" style="margin-top:12px">
+        <button class="btn ghost sm" data-act="edit" data-id="${i.id}">Edit</button>
+        <button class="btn del sm${armed===i.id?' armed':''}" data-act="del" data-id="${i.id}">${armed===i.id?'Tap again to delete':'Delete'}</button>
+      </div></div>`}).join('');
+}
+
+function onSave(){
+  const name=$('fName').value.trim();
+  if(!name){toast('Enter a name');$('fName').focus();return}
+  const o={name,date:$('fDate').value,time:$('fTime').value,rasi:$('fRasi').value,nak:$('fNak').value,place:$('fPlace').value.trim(),
+    cR:RASI.filter(r=>cR.has(r)),cN:NAK.filter(n=>cN.has(n)),note:$('fNote').value.trim()};
+  if(editId){const i=items.findIndex(x=>x.id===editId);if(i>-1)items[i]={...items[i],...o};toast('Updated')}
+  else{items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),...o});toast('Added')}
+  save();resetForm();render();
+}
+function onEdit(id){
+  const i=items.find(x=>x.id===id);if(!i)return;
+  editId=id;cR=new Set(i.cR);cN=new Set(i.cN);
+  $('fName').value=i.name;$('fDate').value=i.date||'';$('fTime').value=i.time||'';
+  $('fRasi').value=i.rasi||'';$('fNak').value=i.nak||'';$('fPlace').value=i.place||'';$('fNote').value=i.note||'';
+  $('formTitle').textContent='Edit member';$('saveBtn').textContent='Save';$('cancelBtn').hidden=false;
+  syncChips();$('formCard').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function onDel(id){
+  if(armed===id){
+    items=items.filter(x=>x.id!==id);armed=null;clearTimeout(armT);
+    if(editId===id)resetForm();
+    save();render();toast('Deleted');return;
+  }
+  armed=id;render();toast('Tap delete again to confirm');
+  clearTimeout(armT);armT=setTimeout(()=>{armed=null;render()},3000);
+}
+function onExport(){
+  const b=new Blob([JSON.stringify({items},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='family-birth-details.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function onImport(f){
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);const arr=Array.isArray(d)?d:d.items;
+    if(!Array.isArray(arr))throw 0;
+    let n=0;arr.forEach(x=>{if(!x||!x.name)return;
+      items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:String(x.name),date:x.date||'',time:x.time||'',rasi:x.rasi||'',nak:x.nak||'',place:x.place||'',cR:Array.isArray(x.cR)?x.cR:[],cN:Array.isArray(x.cN)?x.cN:[],note:x.note||''});n++});
+    save();render();toast('Imported '+n)
+  }catch(e){toast('Invalid file')}};
+  r.readAsText(f);
+}
+
+document.addEventListener('click',e=>{
+  const c=e.target.closest('.chip');
+  if(c){const s=c.dataset.chip==='r'?cR:cN;s.has(c.dataset.v)?s.delete(c.dataset.v):s.add(c.dataset.v);syncChips();return}
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='save')onSave();
+  else if(a==='cancel'){resetForm()}
+  else if(a==='edit')onEdit(b.dataset.id);
+  else if(a==='del')onDel(b.dataset.id);
+  else if(a==='export')onExport();
+  else if(a==='import')$('file').click();
+});
+$('file').addEventListener('change',e=>{if(e.target.files[0])onImport(e.target.files[0]);e.target.value=''});
+$('q').addEventListener('input',render);
+
+buildChips();load();resetForm();render();
+</script>
+</body>
+</html>
