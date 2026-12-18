@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0f0f10">
-<title>Day Planner</title>
+<title>Tasks Planner</title>
 <style>
   :root{
     --bg:#0f0f10;
@@ -193,7 +193,7 @@
 <body>
 <div class="app">
   <header class="header-row">
-    <h1>Day Planner</h1>
+    <h1>Tasks Planner</h1>
     <button id="exportBtn" aria-label="Download backup">⬇</button>
   </header>
 
@@ -286,6 +286,7 @@
     var suf = (d%100>=11 && d%100<=13) ? "th" : (["th","st","nd","rd"][d%10] || "th");
     return d + suf + " " + MONTHS[m] + " " + y;
   }
+  function tomorrowStr(){ var d = new Date(); d.setDate(d.getDate()+1); return dateToStr(d); }
   function nextOccurrence(dk, rep){
     var p = dk.split("-").map(Number), d = new Date(p[0], p[1]-1, p[2]);
     if(rep === "daily") d.setDate(d.getDate()+1);
@@ -457,6 +458,8 @@
           (t.notes ? '<div class="task-notes">'+esc(t.notes)+'</div>' : '')+
         '</div>'+
         '<div class="task-actions">'+
+          (!t.done && dk !== todayStr() ? '<button data-action="moveTo" data-to="today" data-id="'+t.id+'" title="Move to today" aria-label="Move to today">☀</button>' : '')+
+          (!t.done && dk !== tomorrowStr() ? '<button data-action="moveTo" data-to="tomorrow" data-id="'+t.id+'" title="Move to tomorrow" aria-label="Move to tomorrow">➜</button>' : '')+
           '<button data-action="edit" data-id="'+t.id+'">✎</button>'+
           '<button class="delete-btn'+confirmClass+'" data-action="delete" data-id="'+t.id+'">'+deleteLabel+'</button>'+
         '</div>'+
@@ -508,7 +511,7 @@
       var a = document.createElement("a");
       var d = new Date();
       a.href = url;
-      a.download = "day-planner-backup-" + dateToStr(d) + ".json";
+      a.download = "tasks-planner-backup-" + dateToStr(d) + ".json";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -617,6 +620,17 @@
       }
       setTasksForDate(rowDate, tasks);
       renderList();
+    } else if(action === "moveTo"){
+      var toTomorrow = btn.getAttribute("data-to") === "tomorrow";
+      var td = toTomorrow ? tomorrowStr() : todayStr();
+      var mv = tasks.find(function(t){ return t.id === id; });
+      if(mv && td !== rowDate){
+        setTasksForDate(rowDate, tasks.filter(function(t){ return t.id !== id; }));
+        var dst = getTasksForDate(td).slice(); dst.push(mv); setTasksForDate(td, dst);
+        if(editingId === id){ editingDate = td; taskDate.value = td; }
+        showToast("Moved to " + (toTomorrow ? "tomorrow" : "today"));
+        renderList();
+      }
     } else if(action === "nxToggle"){
       var ix = parseInt(btn.getAttribute("data-i"), 10);
       tasks = tasks.map(function(t){
