@@ -72,6 +72,12 @@
   .charge-details summary{padding:8px 10px;color:var(--acc);cursor:pointer;}
   .charge-details ul{list-style:none;padding:0 10px;margin:0 0 8px;}
   .charge-details li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;}
+  .metric-table-wrap{overflow-x:auto;}
+  .metric-table{width:100%;min-width:680px;border-collapse:collapse;font-size:11px;}
+  .metric-table th,.metric-table td{padding:8px 6px;border-bottom:1px solid #334155;text-align:right;white-space:nowrap;}
+  .metric-table th:first-child,.metric-table td:first-child{text-align:left;}
+  .metric-table th{color:var(--sub);font-weight:600;}
+  .metric-table .total-row{color:var(--acc);font-weight:700;}
 </style>
 </head>
 <body>
@@ -90,6 +96,11 @@
       <div class="dash-stat"><div class="n" id="dFreedom">--</div><div class="l">Debt-Free By</div></div>
       <div class="dash-stat"><div class="n" id="dPreCharges">₹0</div><div class="l">Pre-Charges</div></div>
     </div>
+  </div>
+
+  <div class="card">
+    <label style="font-size:14px;color:var(--txt);font-weight:700;">Outstanding by Maturity Year &amp; Loan Type</label>
+    <div class="metric-table-wrap" id="outstandingBreakdown"></div>
   </div>
 
   <div class="card">
@@ -174,12 +185,12 @@ const TYPE_META = {
 };
 
 const PRE_CHARGE_DEFAULTS = {
-  home: ['Processing Fee','Legal Fee','Property Valuation Fee','Documentation Fee'],
-  car: ['Processing Fee','Documentation Fee','Hypothecation Fee'],
-  personal: ['Processing Fee','Documentation Fee','Insurance Premium'],
-  creditcard: ['Annual Fee','Joining Fee','Statement/Replacement Fee'],
-  gold: ['Processing Fee','Appraiser Charges','Valuation Fee','Documentation Fee'],
-  other: ['Processing Fee','Documentation Fee']
+  home: ['Processing Fee'],
+  car: ['Processing Fee'],
+  personal: ['Processing Fee'],
+  creditcard: ['Processing Fee'],
+  gold: ['Processing Fee'],
+  other: ['Processing Fee']
 };
 
 const STORAGE_KEY = 'debt_dashboard_loans_v4';
@@ -190,7 +201,10 @@ let openWhatIfId = null;
 let preChargeCategory = 'home';
 
 function saveLoans(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(loans)); }
-function todayStr(){ return new Date().toISOString().split('T')[0]; }
+function todayStr(){
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
 
 function monthsBetween(d1, d2){
   const a = new Date(d1), b = new Date(d2);
@@ -227,9 +241,14 @@ function getBulletInterest(loan){
   const start = parseLocalDate(loan.startDate);
   const maturity = getMaturityDate(loan);
   if(!start || !maturity || total<=0) return null;
-  const elapsedDays = Math.max(0,Math.min((Date.now()-start.getTime())/86400000,(maturity.getTime()-start.getTime())/86400000));
+  const elapsedDays = Math.max(0,Math.min(Math.floor((Date.now()-start.getTime())/86400000),(maturity.getTime()-start.getTime())/86400000));
   const totalDays = (maturity.getTime()-start.getTime())/86400000;
   return { accrued:totalDays>0 ? total*(elapsedDays/totalDays) : 0,total };
+}
+function canRenewGoldLoan(loan){
+  const maturity = getMaturityDate(loan);
+  const today = new Date();
+  return loan.type==='gold' && maturity && maturity.getFullYear()===today.getFullYear() && maturity.getMonth()===today.getMonth();
 }
 
 function calcEMI(principal, annualRate, months){
@@ -504,6 +523,46 @@ function renderDashboard(){
   }
 }
 
+function renderOutstandingBreakdown(){
+  const container = document.getElementById('outstandingBreakdown');
+  if(loans.length===0){
+    container.innerHTML = '<div class="empty">Add loans to see the outstanding breakdown.</div>';
+    return;
+  }
+
+  const types = Object.keys(TYPE_META);
+  const byYear = new Map();
+  loans.forEach(loan=>{
+    const maturity = getMaturityDate(loan);
+    const year = maturity ? String(maturity.getFullYear()) : 'Not set';
+    if(!byYear.has(year)) byYear.set(year,Object.fromEntries(types.map(type=>[type,0])));
+    byYear.get(year)[loan.type] += getOutstanding(loan);
+  });
+
+  const years = [...byYear.entries()].sort(([yearA],[yearB])=>{
+    if(yearA==='Not set') return 1;
+    if(yearB==='Not set') return -1;
+    return Number(yearA)-Number(yearB);
+  });
+  const totals = Object.fromEntries(types.map(type=>[type,0]));
+  const formatAmount = amount=>'₹'+amount.toLocaleString('en-IN',{maximumFractionDigits:0});
+  const rows = years.map(([year,amounts])=>{
+    const yearTotal = types.reduce((sum,type)=>{
+      totals[type] += amounts[type];
+      return sum+amounts[type];
+    },0);
+    return `<tr><td>${year}</td>${types.map(type=>`<td>${formatAmount(amounts[type])}</td>`).join('')}<td>${formatAmount(yearTotal)}</td></tr>`;
+  });
+  const grandTotal = types.reduce((sum,type)=>sum+totals[type],0);
+
+  container.innerHTML = `
+    <table class="metric-table">
+      <thead><tr><th>Maturity Year</th>${types.map(type=>`<th>${TYPE_META[type].label}</th>`).join('')}<th>Total</th></tr></thead>
+      <tbody>${rows.join('')}<tr class="total-row"><td>Total</td>${types.map(type=>`<td>${formatAmount(totals[type])}</td>`).join('')}<td>${formatAmount(grandTotal)}</td></tr></tbody>
+    </table>
+  `;
+}
+
 function renderLoans(){
   const container = document.getElementById('loansList');
   if(loans.length===0){
@@ -523,6 +582,7 @@ function renderLoans(){
       .map(charge=>({name:charge.name,amount:Number(charge.amount)}));
     const maturityDate = getMaturityDate(l);
     const bulletInterest = l.kind==='bullet' ? getBulletInterest(l) : null;
+    const showRenewButton = canRenewGoldLoan(l);
 
     let whatifHtml = '';
     if(openWhatIfId === l.id){
@@ -550,7 +610,7 @@ function renderLoans(){
         </div>
         <div class="loan-sub">${l.rate}% p.a. • Started ₹${l.originalAmount.toLocaleString('en-IN')}</div>
         <div class="loan-details">
-          Start Date: ${formatLoanDate(l.startDate)} • Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
+          Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
           ${bulletInterest?`<br>Interest accumulated (simple): ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
         </div>
         <div class="bar"><div class="bar-fill" style="width:${progress.toFixed(1)}%;"></div></div>
@@ -566,6 +626,7 @@ function renderLoans(){
         `:''}
         <div class="loan-actions">
           <button class="primary" onclick="toggleWhatIf(${l.id})">⚡ What If</button>
+          ${showRenewButton?`<button class="primary" onclick="renewGoldLoan(${l.id})">↻ Renew</button>`:''}
         </div>
         ${whatifHtml}
       </div>
@@ -573,6 +634,15 @@ function renderLoans(){
   }).join('');
 
   if(openWhatIfId!==null) renderWhatIf(openWhatIfId);
+}
+
+function renewGoldLoan(id){
+  const loan = loans.find(item=>item.id===id);
+  if(!loan || !canRenewGoldLoan(loan)) return;
+  if(!confirm(`Renew ${loan.lender}'s gold loan? Its start date will be updated to today; other loan details will be retained.`)) return;
+  loan.startDate = todayStr();
+  saveLoans();
+  renderAll();
 }
 
 function toggleWhatIf(id){
@@ -641,6 +711,7 @@ function renderLumpSum(){
 
 function renderAll(){
   renderDashboard();
+  renderOutstandingBreakdown();
   renderLoans();
   renderLumpSum();
 }
