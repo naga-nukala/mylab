@@ -254,6 +254,7 @@ const REPO_BRANCH = 'main';
 
 const KEY = 'mylab_index_v1';
 const TAB_KEY = 'mylab_index_tab';
+const OPEN_TABS_KEY = 'mylab_open_page_tabs_v1';
 const FEEDBACK_KEY = 'mylab_feedback_draft_v1';
 const FEEDBACK_TO = 'nnukala.ai@gmail.com';
 // Last-resort fallback only — used if GitHub can't be reached AND there's no
@@ -297,7 +298,23 @@ function toast(msg){
 
 let openPageTabs = [];
 let activePageTab = 'home';
-function activatePageTab(id){
+let tabStorageWarningShown = false;
+function persistOpenPageTabs(){
+  try{
+    localStorage.setItem(OPEN_TABS_KEY, JSON.stringify({
+      tabs: openPageTabs.map(tab => ({ url: tab.url, title: tab.title })),
+      activeIndex: openPageTabs.findIndex(tab => tab.id === activePageTab)
+    }));
+    tabStorageWarningShown = false;
+  }catch(error){
+    console.error('Could not save open pages.', error);
+    if(!tabStorageWarningShown){
+      toast('Open tabs could not be saved. Check browser storage permissions.');
+      tabStorageWarningShown = true;
+    }
+  }
+}
+function activatePageTab(id, persist = true){
   activePageTab = id;
   $('homePage').hidden = id !== 'home';
   openPageTabs.forEach(tab => { tab.frame.hidden = tab.id !== id; });
@@ -308,6 +325,7 @@ function activatePageTab(id){
   });
   const activeButton = $('browserTabs').querySelector('[data-browser-tab="' + id + '"]');
   if(activeButton) activeButton.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  if(persist) persistOpenPageTabs();
 }
 function isHomeUrl(url){
   return url.pathname === new URL('./index.html', location.href).pathname ||
@@ -398,9 +416,9 @@ function installPullToRefresh(doc){
     pullDistance = 0;
   });
 }
-function openPageTab(url, title){
+function openPageTab(url, title, persist = true){
   const pageUrl = new URL(url, location.href);
-  if(pageUrl.origin !== location.origin || !/\.html?$/i.test(pageUrl.pathname)) return;
+  if(pageUrl.origin !== location.origin || !/\.html?$/i.test(pageUrl.pathname) || isHomeUrl(pageUrl)) return null;
   const id = 'page-' + uid();
   const frame = document.createElement('iframe');
   frame.className = 'browser-frame';
@@ -410,6 +428,11 @@ function openPageTab(url, title){
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     if(!doc) return;
+    const tab = openPageTabs.find(item => item.id === id);
+    if(tab && doc.location.origin === location.origin && /\.html?$/i.test(doc.location.pathname)){
+      tab.url = doc.location.href;
+      persistOpenPageTabs();
+    }
     installPullToRefresh(doc);
     doc.addEventListener('click', event => {
       const link = event.target.closest('a[href]');
@@ -422,11 +445,12 @@ function openPageTab(url, title){
     }, true);
   });
   $('browserPages').appendChild(frame);
-  openPageTabs.push({ id, title, frame });
+  openPageTabs.push({ id, title, frame, url: pageUrl.href });
   frame.src = pageUrl.href;
   activePageTab = id;
   renderBrowserTabs();
-  activatePageTab(id);
+  activatePageTab(id, persist);
+  return id;
 }
 function closePageTab(id){
   const index = openPageTabs.findIndex(tab => tab.id === id);
@@ -439,6 +463,36 @@ function closePageTab(id){
   }
   renderBrowserTabs();
   activatePageTab(activePageTab);
+}
+function restoreOpenPageTabs(){
+  let saved;
+  try{
+    saved = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) || 'null');
+  }catch(error){
+    console.error('Could not read saved open pages.', error);
+    toast('Previously open tabs could not be restored.');
+    return;
+  }
+  if(!saved || !Array.isArray(saved.tabs)) return;
+  const activeIndex = Number.isInteger(saved.activeIndex) ? saved.activeIndex : -1;
+  let restoredActiveId = null;
+  saved.tabs.forEach((tab, index) => {
+    if(!tab || typeof tab.url !== 'string') return;
+    let url;
+    try{ url = new URL(tab.url, location.href); }
+    catch(error){ return; }
+    if(url.origin !== location.origin || !/\.html?$/i.test(url.pathname) || isHomeUrl(url)) return;
+    const title = typeof tab.title === 'string' && tab.title.trim()
+      ? tab.title.trim()
+      : titleCase(url.pathname.split('/').pop());
+    const id = openPageTab(url.href, title, false);
+    if(index === activeIndex) restoredActiveId = id;
+  });
+  if(openPageTabs.length){
+    activatePageTab(restoredActiveId || 'home');
+  } else {
+    persistOpenPageTabs();
+  }
 }
 
 function feedbackText(){
@@ -1044,6 +1098,8 @@ $('resetBtn').addEventListener('click', () => {
   }
   location.reload();
 });
+
+restoreOpenPageTabs();
 
 (async function init(){
   const [discovered, raw] = await Promise.all([discoverCategories(), fetchManifest()]);

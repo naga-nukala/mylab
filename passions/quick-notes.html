@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1412">
-<title>Notes</title>
+<title>Quick Notes</title>
 <style>
 :root{--bg:#0f1412;--panel:#151c19;--raise:#1c2622;--line:#26322d;--text:#e6efe9;--mute:#8a9a92;--mint:#a7e8c5;--coral:#ff8c70;--side:290px}
 *{box-sizing:border-box}
@@ -63,6 +63,13 @@ button{cursor:pointer}
 .empty #empty{display:flex}.empty .bar>:not(.menu),.empty .pane,.empty .rel,.empty .stat{display:none}
 
 /* preview typography */
+#pv p,#pv li,#pv blockquote,#pv h1,#pv h2,#pv h3,#pv h4{white-space:pre-wrap}
+#pv .sp{height:1em}
+#pv .tw{overflow-x:auto;margin:.6em 0}
+#pv table{border-collapse:collapse;font:15px/1.5 system-ui,sans-serif;min-width:50%}
+#pv th,#pv td{border:1px solid var(--line);padding:6px 12px;text-align:left;white-space:pre-wrap}
+#pv th{background:var(--raise);color:var(--mint)}
+#pv tbody tr:nth-child(even){background:var(--panel)}
 #pv h1,#pv h2,#pv h3,#pv h4{font-family:system-ui,sans-serif;line-height:1.25;margin:1.3em 0 .4em}
 #pv h1{font-size:1.9em;color:var(--mint)}#pv h2{font-size:1.45em}#pv h3{font-size:1.2em;color:var(--mint)}
 #pv>:first-child{margin-top:0}
@@ -102,6 +109,7 @@ button{cursor:pointer}
   <header class="bar">
    <button class="btn menu" data-act="menu" aria-label="Notes list">☰ Notes</button>
    <input id="title" placeholder="Note title" aria-label="Note title" autocomplete="off">
+   <button class="btn" data-act="table" title="Insert table">Table</button>
    <div class="seg" role="group" aria-label="View">
     <button data-mode="edit">Edit</button><button class="split-only" data-mode="split">Split</button><button data-mode="preview">Preview</button>
    </div>
@@ -147,19 +155,29 @@ function inline(s){
  s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
  s=s.replace(/(^|\s)#([A-Za-z][\w\/-]*)/g,'$1<span class="tag" data-tag="$2">#$2</span>');
  return s}
+function cells(l){l=l.trim();if(l[0]==='|')l=l.slice(1);if(l[l.length-1]==='|')l=l.slice(0,-1);return l.split('|').map(function(c){return c.trim()})}
+function isSep(l){return l!==undefined&&l.indexOf('|')>=0&&l.indexOf('-')>=0&&/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l)}
+function trow(t,cs,al,n){var o='<tr>';for(var j=0;j<n;j++)o+='<'+t+(al[j]?' style="text-align:'+al[j]+'"':'')+'>'+inline(cs[j]||'')+'</'+t+'>';return o+'</tr>'}
+function mg(l,task){var ind=l.match(/^\s*/)[0].replace(/\t/g,'  ').length,v=ind/2*1.2-(task?1.2:0);return v?' style="margin-left:'+v+'em"':''}
 function md(src){
- var L=src.split('\n'),out='',i=0,list=null,m;
+ var L=src.split('\n'),out='',i=0,list=null,m,blank=0;
  function close(){if(list){out+='</'+list+'>';list=null}}
  while(i<L.length){
   var l=L[i];
+  if(!l.trim()){close();blank++;if(blank>1)out+='<div class="sp"></div>';i++;continue}
+  blank=0;
   if(/^```/.test(l)){close();var c=[];i++;while(i<L.length&&!/^```/.test(L[i]))c.push(L[i++]);i++;out+='<pre><code>'+esc(c.join('\n'))+'</code></pre>';continue}
+  if(l.indexOf('|')>=0&&isSep(L[i+1])){
+   close();var h=cells(l),al=cells(L[i+1]).map(function(x){return /^:-+:$/.test(x)?'center':/-:$/.test(x)?'right':/^:/.test(x)?'left':''});i+=2;
+   var t='<div class="tw"><table><thead>'+trow('th',h,al,h.length)+'</thead><tbody>';
+   while(i<L.length&&L[i].trim()&&L[i].indexOf('|')>=0){t+=trow('td',cells(L[i]),al,h.length);i++}
+   out+=t+'</tbody></table></div>';continue}
   if((m=l.match(/^(#{1,6})\s+(.*)/))){close();out+='<h'+m[1].length+'>'+inline(m[2])+'</h'+m[1].length+'>'}
   else if(/^(-{3,}|\*{3,})\s*$/.test(l)){close();out+='<hr>'}
-  else if((m=l.match(/^\s*[-*]\s+\[( |x)\]\s+(.*)/i))){if(list!=='ul'){close();out+='<ul>';list='ul'}out+='<li class="task"><input type="checkbox" data-line="'+i+'"'+(m[1]!==' '?' checked':'')+'>'+inline(m[2])+'</li>'}
-  else if((m=l.match(/^\s*[-*]\s+(.*)/))){if(list!=='ul'){close();out+='<ul>';list='ul'}out+='<li>'+inline(m[1])+'</li>'}
-  else if((m=l.match(/^\s*\d+\.\s+(.*)/))){if(list!=='ol'){close();out+='<ol>';list='ol'}out+='<li>'+inline(m[1])+'</li>'}
+  else if((m=l.match(/^\s*[-*]\s+\[( |x)\]\s+(.*)/i))){if(list!=='ul'){close();out+='<ul>';list='ul'}out+='<li class="task"'+mg(l,1)+'><input type="checkbox" data-line="'+i+'"'+(m[1]!==' '?' checked':'')+'>'+inline(m[2])+'</li>'}
+  else if((m=l.match(/^\s*[-*]\s+(.*)/))){if(list!=='ul'){close();out+='<ul>';list='ul'}out+='<li'+mg(l)+'>'+inline(m[1])+'</li>'}
+  else if((m=l.match(/^\s*\d+\.\s+(.*)/))){if(list!=='ol'){close();out+='<ol>';list='ol'}out+='<li'+mg(l)+'>'+inline(m[1])+'</li>'}
   else if((m=l.match(/^>\s?(.*)/))){close();out+='<blockquote>'+inline(m[1])+'</blockquote>'}
-  else if(!l.trim()){close()}
   else{close();out+='<p>'+inline(l)+'</p>'}
   i++}
  close();return out}
@@ -212,6 +230,11 @@ function del(){
  var n=cur();if(!n)return;
  S.notes=S.notes.filter(function(x){return x!==n});disarm();toast('Deleted "'+(n.title||'Untitled')+'"');
  if(S.notes.length)openNote(S.notes.slice().sort(function(a,b){return b.updated-a.updated})[0].id);else showEmpty();save()}
+function insertTable(){
+ var n=cur();if(!n)return;if(S.mode==='preview')setMode('edit');
+ var ed=$('#ed'),v=ed.value,p=ed.selectionStart,pre=p===0?'':(v[p-1]!=='\n'?'\n\n':(p>1&&v[p-2]!=='\n'?'\n':''));
+ var t='| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n';
+ ed.focus();ed.setRangeText(pre+t,p,ed.selectionEnd,'end');ed.setSelectionRange(p+pre.length+2,p+pre.length+10);ed.dispatchEvent(new Event('input'))}
 function exportAll(){
  var b=new Blob([JSON.stringify({notes:S.notes},null,1)],{type:'application/json'}),a=document.createElement('a');
  a.href=URL.createObjectURL(b);a.download='little-lab-notes.json';document.body.appendChild(a);a.click();a.remove();toast('Exported '+S.notes.length.toLocaleString('en-IN')+' notes')}
@@ -234,7 +257,11 @@ $('#ed').addEventListener('keydown',function(e){
  if(e.key==='Tab'){e.preventDefault();ed.setRangeText('  ',ed.selectionStart,ed.selectionEnd,'end');ed.dispatchEvent(new Event('input'));return}
  if(e.key==='Enter'&&!e.shiftKey&&ed.selectionStart===ed.selectionEnd){
   var v=ed.value,p=ed.selectionStart,ls=v.lastIndexOf('\n',p-1)+1,m=v.slice(ls,p).match(/^(\s*)([-*]|\d+\.)\s+(\[[ x]\]\s+)?(.*)$/);
-  if(!m)return;e.preventDefault();
+  if(!m){
+   var le=v.indexOf('\n',p);le=le<0?v.length:le;var nx=v.slice(le+1).split('\n')[0];
+   if(p===le&&/^\s*\|.*\|\s*$/.test(v.slice(ls,le))&&!isSep(nx)){e.preventDefault();var cols=v.slice(ls,le).trim().split('|').length-2;ed.setRangeText('\n|'+new Array(cols+1).join('  |'),p,p,'end');ed.setSelectionRange(p+3,p+3);ed.dispatchEvent(new Event('input'))}
+   return}
+  e.preventDefault();
   if(!m[4]){ed.setRangeText('',ls,p,'end')}
   else{var mk=/\d/.test(m[2])?(parseInt(m[2],10)+1)+'.':m[2];ed.setRangeText('\n'+m[1]+mk+' '+(m[3]?'[ ] ':''),p,p,'end')}
   ed.dispatchEvent(new Event('input'))}});
@@ -249,6 +276,7 @@ document.addEventListener('click',function(e){
   if(d.act==='new')newNote();
   else if(d.act==='daily')daily();
   else if(d.act==='del')del();
+  else if(d.act==='table')insertTable();
   else if(d.act==='export')exportAll();
   else if(d.act==='menu')$('#app').classList.add('open');
   if(d.act==='new')$('#app').classList.remove('open');return}

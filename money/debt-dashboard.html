@@ -67,6 +67,11 @@
   .precharge-row button{width:32px;height:36px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:var(--bad);cursor:pointer;}
   .precharge-total{font-size:12px;color:var(--acc);text-align:right;margin-top:4px;}
   button.add-charge{padding:7px 10px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:var(--acc);font-size:12px;cursor:pointer;}
+  .loan-details{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.6;}
+  .charge-details{margin-top:8px;border:1px solid #334155;border-radius:8px;background:#0f172a;font-size:12px;}
+  .charge-details summary{padding:8px 10px;color:var(--acc);cursor:pointer;}
+  .charge-details ul{list-style:none;padding:0 10px;margin:0 0 8px;}
+  .charge-details li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;}
 </style>
 </head>
 <body>
@@ -198,6 +203,33 @@ function addMonths(dateStr, n){
 }
 function fmtMonthYear(date){
   return date.toLocaleDateString('en-IN',{month:'short', year:'numeric'});
+}
+function parseLocalDate(dateStr){
+  if(!dateStr) return null;
+  const [year,month,day] = dateStr.split('-').map(Number);
+  return new Date(year,month-1,day);
+}
+function formatLoanDate(dateStr){
+  const date = parseLocalDate(dateStr);
+  return date ? date.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—';
+}
+function getMaturityDate(loan){
+  const start = parseLocalDate(loan.startDate);
+  const months = Number(loan.tenureMonths);
+  if(!start || !Number.isFinite(months) || months<=0) return null;
+  const day = start.getDate();
+  const maturity = new Date(start.getFullYear(),start.getMonth()+months,1);
+  maturity.setDate(Math.min(day,new Date(maturity.getFullYear(),maturity.getMonth()+1,0).getDate()));
+  return maturity;
+}
+function getBulletInterest(loan){
+  const total = loan.originalAmount*(loan.rate/100)*(loan.tenureMonths/12);
+  const start = parseLocalDate(loan.startDate);
+  const maturity = getMaturityDate(loan);
+  if(!start || !maturity || total<=0) return null;
+  const elapsedDays = Math.max(0,Math.min((Date.now()-start.getTime())/86400000,(maturity.getTime()-start.getTime())/86400000));
+  const totalDays = (maturity.getTime()-start.getTime())/86400000;
+  return { accrued:totalDays>0 ? total*(elapsedDays/totalDays) : 0,total };
 }
 
 function calcEMI(principal, annualRate, months){
@@ -488,8 +520,9 @@ function renderLoans(){
     const preChargeTotal = getPreChargeTotal(l);
     const preChargeDetails = (l.preCharges || [])
       .filter(charge=>charge.amount>0)
-      .map(charge=>`${charge.name}: ₹${Number(charge.amount).toLocaleString('en-IN',{maximumFractionDigits:0})}`)
-      .join(' • ');
+      .map(charge=>({name:charge.name,amount:Number(charge.amount)}));
+    const maturityDate = getMaturityDate(l);
+    const bulletInterest = l.kind==='bullet' ? getBulletInterest(l) : null;
 
     let whatifHtml = '';
     if(openWhatIfId === l.id){
@@ -516,12 +549,21 @@ function renderLoans(){
           </span>
         </div>
         <div class="loan-sub">${l.rate}% p.a. • Started ₹${l.originalAmount.toLocaleString('en-IN')}</div>
+        <div class="loan-details">
+          Start Date: ${formatLoanDate(l.startDate)} • Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
+          ${bulletInterest?`<br>Interest accumulated (simple): ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
+        </div>
         <div class="bar"><div class="bar-fill" style="width:${progress.toFixed(1)}%;"></div></div>
         <div class="bar-text"><span>${progress.toFixed(0)}% ${l.kind==='bullet'?'of tenure elapsed':'paid off'}</span><span>Outstanding ₹${out.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
         <div class="loan-meta">
           Monthly: ₹${monthlyAmt.toFixed(0)}${nextDue!=='—'?` • Next: ${nextDue}`:''}
-          ${preChargeTotal>0?`<br>Pre-Charges: ₹${preChargeTotal.toLocaleString('en-IN',{maximumFractionDigits:0})}${preChargeDetails?` — ${preChargeDetails}`:''}`:''}
         </div>
+        ${preChargeDetails.length?`
+          <details class="charge-details">
+            <summary>View Pre-Charges &amp; Fees — ₹${preChargeTotal.toLocaleString('en-IN',{maximumFractionDigits:0})}</summary>
+            <ul>${preChargeDetails.map(charge=>`<li><span>${escapeHtml(charge.name)}</span><span>₹${charge.amount.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></li>`).join('')}</ul>
+          </details>
+        `:''}
         <div class="loan-actions">
           <button class="primary" onclick="toggleWhatIf(${l.id})">⚡ What If</button>
         </div>

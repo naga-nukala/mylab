@@ -201,7 +201,7 @@
     <input type="checkbox" id="availedOD">
     <label for="availedOD">Availed overdraft (OD) against this FD?</label>
   </div>
-  <div class="hint" id="odEligHint">FDs above ₹30,000 are typically eligible for an OD/loan against FD facility.</div>
+  <div class="hint" id="odEligHint">FDs of ₹30,000 or more are typically eligible for an OD/loan against FD facility.</div>
 
   <button class="btn btn-primary" id="saveBtn" onclick="saveFD()">+ Add FD</button>
 </div>
@@ -347,7 +347,7 @@ function computeFD(f){
   const tenureDaysTotal = daysBetweenDates(f.startDate, maturityDateStr);
   const yearsDecimal = tenureDaysTotal / 365;
   const totalMonthsApprox = (f.tenureYears||0)*12 + (f.tenureMonthsPart||0) + (f.tenureDays||0)/30;
-  const odEligible = f.investedAmount > 30000;
+  const odEligible = f.investedAmount >= 30000;
   if(pm > 0){
     // Periodic payout: principal returned at maturity, interest paid out every pm months
     const auto = f.investedAmount * (f.rate/100) * (pm/12);
@@ -400,11 +400,11 @@ function updatePreview(){
   }
 
   const odHint = document.getElementById('odEligHint');
-  if(f.investedAmount > 30000){
-    odHint.textContent = '✅ This FD (₹' + f.investedAmount.toLocaleString('en-IN') + ') is above ₹30,000 — typically eligible for an OD/loan against FD facility.';
+  if(f.investedAmount >= 30000){
+    odHint.textContent = '✅ This FD (₹' + f.investedAmount.toLocaleString('en-IN') + ') is ₹30,000 or more — typically eligible for an OD/loan against FD facility.';
     odHint.style.color = 'var(--accent)';
   } else {
-    odHint.textContent = 'FDs above ₹30,000 are typically eligible for an OD/loan against FD facility.';
+    odHint.textContent = 'FDs of ₹30,000 or more are typically eligible for an OD/loan against FD facility.';
     odHint.style.color = 'var(--muted)';
   }
 }

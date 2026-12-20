@@ -47,7 +47,7 @@
   .list-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 2px 8px;}
   .list-head h2{font-size:14px;margin:0;}
   .list-head small{display:block;font-size:10px;color:var(--sub);font-weight:400;margin-top:1px;}
-  ul#goals{list-style:none;margin:0;padding:0;}
+  ul#goals,ul#achList,ul#plans{list-style:none;margin:0;padding:0;}
   .goal{display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:var(--card);border-radius:10px;padding:4px 6px;margin-bottom:6px;border-left:4px solid var(--acc);}
   .goal.pending{border-left-color:var(--warn);}
   .goal.dragging{box-shadow:0 10px 24px rgba(0,0,0,.5);outline:2px solid var(--acc);position:relative;z-index:5;}
@@ -58,10 +58,16 @@
   .st{flex:0 0 auto;width:20px;text-align:center;font-size:13px;}
   .st.ok{color:var(--acc);}
   .st.wait{color:var(--warn);}
-  .ib{flex:0 0 auto;width:32px;height:32px;border:1px solid #334155;border-radius:8px;background:#0f172a;font-size:13px;color:var(--txt);padding:0;}
+  .ib{flex:0 0 auto;width:30px;height:32px;border:1px solid #334155;border-radius:8px;background:#0f172a;font-size:13px;color:var(--txt);padding:0;}
   .ib.edit{color:var(--acc);}
   .ib.del{color:var(--bad);}
-  .ib.del.confirming{background:var(--bad);color:#fff;border-color:var(--bad);}
+  .ib.confirming{background:var(--bad);color:#fff;border-color:var(--bad);}
+  .ib.ach{color:var(--warn);}
+  .ib.txt{width:auto;padding:0 10px;font-size:12px;color:var(--acc);}
+  .mini{display:flex;align-items:center;gap:6px;background:#0f172a;border-radius:8px;padding:6px 8px;margin-bottom:6px;}
+  .mini .pi{flex:1;min-width:0;}
+  .mini .pn{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mini .pm{font-size:11px;color:var(--sub);margin-top:1px;}
   .det{display:none;flex:0 0 100%;padding:2px 4px 8px 34px;font-size:11px;line-height:1.6;color:var(--sub);white-space:pre-line;}
   .goal.open .det{display:block;}
   .goal.pending .det{color:var(--warn);}
@@ -110,10 +116,24 @@
     <button class="ghost" id="cancelBtn" type="button">Cancel</button>
   </details>
 
+  <details class="card form" id="planBox">
+    <summary id="planSum">💾 Save / load plans</summary>
+    <div class="row" style="flex-wrap:nowrap">
+      <div class="field" style="flex:1"><input type="text" id="planName" placeholder="Plan name, e.g. Jan plan" maxlength="40" aria-label="Plan name"></div>
+      <button class="add" id="planSave" type="button" style="width:auto;margin:0;padding:9px 16px">Save</button>
+    </div>
+    <div class="err" id="planErr" role="alert"></div>
+    <ul id="plans"></ul>
+  </details>
+
   <div class="list-head">
     <h2>Goals<small>Funded top to bottom · tap a goal for details</small></h2>
   </div>
   <ul id="goals"></ul>
+  <details class="card form" id="achBox" hidden>
+    <summary id="achSum">🏆 Achieved (0)</summary>
+    <ul id="achList"></ul>
+  </details>
   <div class="foot" id="saved"></div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -142,7 +162,7 @@ function load(){
   return null;
 }
 let state = load() || {
-  surplus: 20000, strict: false, updated: null,
+  surplus: 20000, strict: false, updated: null, achieved: [],
   goals: [
     {id: uid(), name: 'Kids maturity', amt: 5000},
     {id: uid(), name: 'Parents co-pay', amt: 5000},
@@ -152,6 +172,7 @@ let state = load() || {
 };
 let editingId = null;
 const open = new Set();
+if(!Array.isArray(state.achieved)) state.achieved = [];
 
 function save(){
   state.updated = new Date().toISOString();
@@ -197,12 +218,14 @@ function render(){
         <button class="handle" type="button" data-role="handle" title="Drag, or press ↑ ↓ to reorder" aria-label="Reorder ${esc(g.name)}">⠿</button>
         <button class="main" type="button" data-act="toggle" aria-expanded="false"><span class="gname">${esc(g.name)}</span><span class="gamt">${fmt(g.amt)}</span></button>
         <span class="st" data-role="st"></span>
+        <button class="ib ach" type="button" data-act="ach" title="Mark achieved" aria-label="Mark ${esc(g.name)} achieved">🏆</button>
         <button class="ib edit" type="button" data-act="edit" aria-label="Edit ${esc(g.name)}">✎</button>
         <button class="ib del" type="button" data-act="del" aria-label="Delete ${esc(g.name)}">✕</button>
         <div class="det" data-role="det"></div>
       </li>`).join('');
   }
   update();
+  renderAch();
 }
 
 // In-place patch: statuses, details, totals
@@ -280,14 +303,29 @@ $('strict').checked = !!state.strict;
 $('surplus').addEventListener('input', e => { state.surplus = parseFloat(e.target.value) || 0; save(); update(); });
 $('strict').addEventListener('change', e => { state.strict = e.target.checked; save(); update(); });
 
+// Two-tap confirm (no browser dialogs)
+const pendingTap = {};
+function twoTap(key, btn, msg, action){
+  if(pendingTap[key]){ clearTimeout(pendingTap[key]); delete pendingTap[key]; action(); return; }
+  const orig = btn.textContent;
+  btn.textContent = '✔'; btn.classList.add('confirming'); toast(msg);
+  pendingTap[key] = setTimeout(() => { delete pendingTap[key]; btn.textContent = orig; btn.classList.remove('confirming'); }, 2500);
+}
+const clone = x => JSON.parse(JSON.stringify(x));
+
 // Row actions (event delegation)
-const pendingDel = {};
 list.addEventListener('click', e => {
   const btn = e.target.closest('[data-act]'); if(!btn) return;
   const li = btn.closest('.goal'); const id = li.dataset.id;
   const i = state.goals.findIndex(g => g.id === id); if(i < 0) return;
   const act = btn.dataset.act;
   if(act === 'toggle'){ open.has(id) ? open.delete(id) : open.add(id); update(); }
+  else if(act === 'ach'){
+    const g = state.goals.splice(i,1)[0];
+    g.achievedAt = new Date().toISOString();
+    state.achieved.unshift(g); open.delete(id); if(editingId === id) resetForm();
+    save(); render(); toast('🏆 Moved to Achieved');
+  }
   else if(act === 'edit'){
     const g = state.goals[i];
     $('gName').value = g.name; $('gAmt').value = g.amt; $('gTarget').value = g.target || ''; editingId = id;
@@ -296,14 +334,81 @@ list.addEventListener('click', e => {
     setTimeout(() => $('gName').focus({preventScroll:true}), 300);
   }
   else if(act === 'del'){
-    if(pendingDel[id]){
-      clearTimeout(pendingDel[id]); delete pendingDel[id];
-      state.goals.splice(i,1); open.delete(id); if(editingId === id) resetForm();
+    twoTap('g' + id, btn, 'Tap ✔ again to delete', () => {
+      state.goals.splice(state.goals.findIndex(g => g.id === id), 1); open.delete(id);
+      if(editingId === id) resetForm();
       save(); render(); toast('Goal deleted');
-    } else {
-      btn.textContent = '✔'; btn.classList.add('confirming'); toast('Tap ✔ again to delete');
-      pendingDel[id] = setTimeout(() => { delete pendingDel[id]; btn.textContent = '✕'; btn.classList.remove('confirming'); }, 2500);
-    }
+    });
+  }
+});
+
+// Achieved section
+function renderAch(){
+  const n = state.achieved.length;
+  $('achBox').hidden = n === 0;
+  $('achSum').textContent = '🏆 Achieved (' + n + ')';
+  $('achList').innerHTML = state.achieved.map(g => `
+    <li class="mini" data-id="${g.id}">
+      <div class="pi"><div class="pn">${esc(g.name)}</div><div class="pm">${fmt(g.amt)}/month${g.target > 0 ? ' · Target ' + fmt(g.target) : ''} · Achieved ${fmtDate(g.achievedAt)}</div></div>
+      <button class="ib" type="button" data-act="restore" title="Move back to goals" aria-label="Move ${esc(g.name)} back to goals">↩</button>
+      <button class="ib del" type="button" data-act="adel" aria-label="Delete ${esc(g.name)}">✕</button>
+    </li>`).join('');
+}
+$('achList').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if(!btn) return;
+  const id = btn.closest('.mini').dataset.id;
+  const i = state.achieved.findIndex(g => g.id === id); if(i < 0) return;
+  if(btn.dataset.act === 'restore'){
+    const g = state.achieved.splice(i,1)[0]; delete g.achievedAt;
+    state.goals.push(g); save(); render(); toast('Moved back to goals (at the bottom)');
+  } else if(btn.dataset.act === 'adel'){
+    twoTap('a' + id, btn, 'Tap ✔ again to delete', () => {
+      state.achieved.splice(state.achieved.findIndex(g => g.id === id), 1);
+      save(); render(); toast('Deleted');
+    });
+  }
+});
+
+// Saved plans
+const PKEY = 'surplus_allocator_plans_v1';
+function loadPlans(){ try{ const p = JSON.parse(localStorage.getItem(PKEY)); return Array.isArray(p) ? p : []; }catch(e){ return []; } }
+let plans = loadPlans();
+function savePlans(){ try{ localStorage.setItem(PKEY, JSON.stringify(plans)); }catch(e){} }
+function renderPlans(){
+  $('planSum').textContent = '💾 Save / load plans' + (plans.length ? ' (' + plans.length + ')' : '');
+  $('plans').innerHTML = plans.length ? plans.map(p => `
+    <li class="mini" data-id="${p.id}">
+      <div class="pi"><div class="pn">${esc(p.name)}</div><div class="pm">${p.goals.length} goals${(p.achieved || []).length ? ' · ' + p.achieved.length + ' achieved' : ''} · ${fmt(p.surplus)}/month · ${fmtDate(p.savedAt)}</div></div>
+      <button class="ib txt" type="button" data-act="pload" aria-label="Load ${esc(p.name)}">Load</button>
+      <button class="ib del" type="button" data-act="pdel" aria-label="Delete ${esc(p.name)}">✕</button>
+    </li>`).join('') : '<li class="empty" style="padding:8px">No saved plans yet.</li>';
+}
+$('planSave').addEventListener('click', () => {
+  const name = $('planName').value.trim(), err = $('planErr');
+  if(!name){ err.textContent = 'Enter a name for this plan.'; $('planName').focus(); return; }
+  err.textContent = '';
+  const snap = {id: uid(), name, savedAt: new Date().toISOString(), surplus: state.surplus || 0, strict: !!state.strict, goals: clone(state.goals), achieved: clone(state.achieved)};
+  const k = plans.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  if(k >= 0){ snap.id = plans[k].id; plans.splice(k,1); toast('Plan "' + name + '" updated'); }
+  else toast('Plan "' + name + '" saved');
+  plans.unshift(snap); savePlans(); $('planName').value = ''; renderPlans();
+});
+$('planName').addEventListener('keydown', e => { if(e.key === 'Enter') $('planSave').click(); });
+$('plans').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if(!btn) return;
+  const id = btn.closest('.mini').dataset.id;
+  const p = plans.find(x => x.id === id); if(!p) return;
+  if(btn.dataset.act === 'pload'){
+    twoTap('pl' + id, btn, 'Tap ✔ again to replace the current plan', () => {
+      state.surplus = p.surplus; state.strict = p.strict;
+      state.goals = clone(p.goals); state.achieved = clone(p.achieved || []);
+      $('surplus').value = state.surplus || ''; $('strict').checked = !!state.strict;
+      open.clear(); resetForm(); save(); render(); toast('Loaded "' + p.name + '"');
+    });
+  } else if(btn.dataset.act === 'pdel'){
+    twoTap('pd' + id, btn, 'Tap ✔ again to delete this saved plan', () => {
+      plans = plans.filter(x => x.id !== id); savePlans(); renderPlans(); toast('Saved plan deleted');
+    });
   }
 });
 
@@ -352,6 +457,7 @@ list.addEventListener('pointercancel', endDrag);
 
 if(state.updated) $('saved').textContent = 'Saved on ' + fmtDate(state.updated);
 render();
+renderPlans();
 </script>
 </body>
 </html>
