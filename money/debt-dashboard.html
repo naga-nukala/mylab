@@ -72,12 +72,12 @@
   .charge-details summary{padding:8px 10px;color:var(--acc);cursor:pointer;}
   .charge-details ul{list-style:none;padding:0 10px;margin:0 0 8px;}
   .charge-details li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;}
-  .metric-table-wrap{overflow-x:auto;}
-  .metric-table{width:100%;min-width:680px;border-collapse:collapse;font-size:11px;}
-  .metric-table th,.metric-table td{padding:8px 6px;border-bottom:1px solid #334155;text-align:right;white-space:nowrap;}
-  .metric-table th:first-child,.metric-table td:first-child{text-align:left;}
-  .metric-table th{color:var(--sub);font-weight:600;}
-  .metric-table .total-row{color:var(--acc);font-weight:700;}
+  .metric-disclosure{margin-top:8px;border:1px solid #334155;border-radius:8px;background:#0f172a;font-size:12px;}
+  .metric-disclosure summary{padding:10px;color:var(--acc);cursor:pointer;font-weight:700;}
+  .metric-lines{padding:0 10px 8px;}
+  .metric-line{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #334155;}
+  .metric-line:last-child{border-bottom:none;}
+  .metric-line.total{color:var(--acc);font-weight:700;}
 </style>
 </head>
 <body>
@@ -99,8 +99,8 @@
   </div>
 
   <div class="card">
-    <label style="font-size:14px;color:var(--txt);font-weight:700;">Outstanding by Maturity Year &amp; Loan Type</label>
-    <div class="metric-table-wrap" id="outstandingBreakdown"></div>
+    <label style="font-size:14px;color:var(--txt);font-weight:700;">Outstanding Metrics</label>
+    <div id="outstandingBreakdown"></div>
   </div>
 
   <div class="card">
@@ -532,11 +532,13 @@ function renderOutstandingBreakdown(){
 
   const types = Object.keys(TYPE_META);
   const byYear = new Map();
+  const byType = Object.fromEntries(types.map(type=>[type,0]));
   loans.forEach(loan=>{
+    const outstanding = getOutstanding(loan);
     const maturity = getMaturityDate(loan);
     const year = maturity ? String(maturity.getFullYear()) : 'Not set';
-    if(!byYear.has(year)) byYear.set(year,Object.fromEntries(types.map(type=>[type,0])));
-    byYear.get(year)[loan.type] += getOutstanding(loan);
+    byYear.set(year,(byYear.get(year)||0)+outstanding);
+    byType[loan.type] += outstanding;
   });
 
   const years = [...byYear.entries()].sort(([yearA],[yearB])=>{
@@ -544,22 +546,24 @@ function renderOutstandingBreakdown(){
     if(yearB==='Not set') return -1;
     return Number(yearA)-Number(yearB);
   });
-  const totals = Object.fromEntries(types.map(type=>[type,0]));
   const formatAmount = amount=>'₹'+amount.toLocaleString('en-IN',{maximumFractionDigits:0});
-  const rows = years.map(([year,amounts])=>{
-    const yearTotal = types.reduce((sum,type)=>{
-      totals[type] += amounts[type];
-      return sum+amounts[type];
-    },0);
-    return `<tr><td>${year}</td>${types.map(type=>`<td>${formatAmount(amounts[type])}</td>`).join('')}<td>${formatAmount(yearTotal)}</td></tr>`;
-  });
-  const grandTotal = types.reduce((sum,type)=>sum+totals[type],0);
+  const totalOutstanding = Object.values(byType).reduce((sum,amount)=>sum+amount,0);
 
   container.innerHTML = `
-    <table class="metric-table">
-      <thead><tr><th>Maturity Year</th>${types.map(type=>`<th>${TYPE_META[type].label}</th>`).join('')}<th>Total</th></tr></thead>
-      <tbody>${rows.join('')}<tr class="total-row"><td>Total</td>${types.map(type=>`<td>${formatAmount(totals[type])}</td>`).join('')}<td>${formatAmount(grandTotal)}</td></tr></tbody>
-    </table>
+    <details class="metric-disclosure">
+      <summary>Total Outstanding by Year</summary>
+      <div class="metric-lines">
+        ${years.map(([year,amount])=>`<div class="metric-line"><span>${year==='Not set'?'No maturity date':year}</span><span>${formatAmount(amount)}</span></div>`).join('')}
+        <div class="metric-line total"><span>Total</span><span>${formatAmount(totalOutstanding)}</span></div>
+      </div>
+    </details>
+    <details class="metric-disclosure">
+      <summary>Total Outstanding by Loan Type</summary>
+      <div class="metric-lines">
+        ${types.map(type=>`<div class="metric-line"><span>${TYPE_META[type].label}</span><span>${formatAmount(byType[type])}</span></div>`).join('')}
+        <div class="metric-line total"><span>Total</span><span>${formatAmount(totalOutstanding)}</span></div>
+      </div>
+    </details>
   `;
 }
 
