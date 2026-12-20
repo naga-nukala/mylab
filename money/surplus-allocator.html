@@ -68,6 +68,10 @@
   .mini .pi{flex:1;min-width:0;}
   .mini .pn{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .mini .pm{font-size:11px;color:var(--sub);margin-top:1px;}
+  .mini.active{outline:1px solid var(--acc);background:rgba(34,197,94,.1);}
+  .tag{flex:0 0 auto;font-size:10px;font-weight:700;color:var(--acc);background:rgba(34,197,94,.15);padding:3px 8px;border-radius:10px;}
+  .planbar{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:10px;border:1px dashed #475569;background:transparent;color:var(--sub);font-size:12px;margin:0 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .planbar.on{border:1px solid var(--acc);background:rgba(34,197,94,.1);color:var(--txt);}
   .det{display:none;flex:0 0 100%;padding:2px 4px 8px 34px;font-size:11px;line-height:1.6;color:var(--sub);white-space:pre-line;}
   .goal.open .det{display:block;}
   .goal.pending .det{color:var(--warn);}
@@ -80,6 +84,7 @@
 <div class="wrap">
   <h1>🎯 Surplus Allocator</h1>
   <p class="sub">Your monthly surplus funds goals from the top down. What doesn't fit waits as pending.</p>
+  <button class="planbar" id="planBar" type="button"></button>
 
   <div class="card summary">
     <div class="summary-num" id="leftNum">₹0</div>
@@ -178,6 +183,7 @@ function save(){
   state.updated = new Date().toISOString();
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
   $('saved').textContent = 'Saved on ' + fmtDate(state.updated);
+  syncActivePlan();
 }
 let toastTimer;
 function toast(msg){
@@ -374,12 +380,29 @@ const PKEY = 'surplus_allocator_plans_v1';
 function loadPlans(){ try{ const p = JSON.parse(localStorage.getItem(PKEY)); return Array.isArray(p) ? p : []; }catch(e){ return []; } }
 let plans = loadPlans();
 function savePlans(){ try{ localStorage.setItem(PKEY, JSON.stringify(plans)); }catch(e){} }
+// Auto-save: every change to the working plan is written into the active saved plan
+function syncActivePlan(){
+  const p = plans.find(x => x.id === state.activePlanId);
+  if(!p) return;
+  const next = {surplus: state.surplus || 0, strict: !!state.strict, goals: state.goals, achieved: state.achieved};
+  const same = JSON.stringify(next) === JSON.stringify({surplus: p.surplus, strict: p.strict, goals: p.goals, achieved: p.achieved || []});
+  if(same) return;
+  Object.assign(p, clone(next), {savedAt: new Date().toISOString()});
+  savePlans(); renderPlans(); renderPlanBar();
+}
+function renderPlanBar(){
+  const p = plans.find(x => x.id === state.activePlanId);
+  const bar = $('planBar');
+  bar.className = 'planbar' + (p ? ' on' : '');
+  bar.textContent = p ? '📌 ' + p.name + ' · auto-saved ' + fmtDate(p.savedAt)
+                      : '📌 Unsaved plan · tap to name it and start auto-saving';
+}
 function renderPlans(){
   $('planSum').textContent = '💾 Save / load plans' + (plans.length ? ' (' + plans.length + ')' : '');
   $('plans').innerHTML = plans.length ? plans.map(p => `
-    <li class="mini" data-id="${p.id}">
-      <div class="pi"><div class="pn">${esc(p.name)}</div><div class="pm">${p.goals.length} goals${(p.achieved || []).length ? ' · ' + p.achieved.length + ' achieved' : ''} · ${fmt(p.surplus)}/month · ${fmtDate(p.savedAt)}</div></div>
-      <button class="ib txt" type="button" data-act="pload" aria-label="Load ${esc(p.name)}">Load</button>
+    <li class="mini${p.id === state.activePlanId ? ' active' : ''}" data-id="${p.id}">
+      <div class="pi"><div class="pn">${p.id === state.activePlanId ? '● ' : ''}${esc(p.name)}</div><div class="pm">${p.goals.length} goals${(p.achieved || []).length ? ' · ' + p.achieved.length + ' achieved' : ''} · ${fmt(p.surplus)}/month · ${fmtDate(p.savedAt)}</div></div>
+      ${p.id === state.activePlanId ? '<span class="tag">Active</span>' : '<button class="ib txt" type="button" data-act="pload" aria-label="Load ' + esc(p.name) + '">Load</button>'}
       <button class="ib del" type="button" data-act="pdel" aria-label="Delete ${esc(p.name)}">✕</button>
     </li>`).join('') : '<li class="empty" style="padding:8px">No saved plans yet.</li>';
 }
@@ -389,9 +412,11 @@ $('planSave').addEventListener('click', () => {
   err.textContent = '';
   const snap = {id: uid(), name, savedAt: new Date().toISOString(), surplus: state.surplus || 0, strict: !!state.strict, goals: clone(state.goals), achieved: clone(state.achieved)};
   const k = plans.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
-  if(k >= 0){ snap.id = plans[k].id; plans.splice(k,1); toast('Plan "' + name + '" updated'); }
-  else toast('Plan "' + name + '" saved');
-  plans.unshift(snap); savePlans(); $('planName').value = ''; renderPlans();
+  if(k >= 0){ snap.id = plans[k].id; plans.splice(k,1); toast('Plan "' + name + '" updated · now auto-saving'); }
+  else toast('Plan "' + name + '" saved · now auto-saving');
+  plans.unshift(snap); savePlans();
+  state.activePlanId = snap.id; save();
+  $('planName').value = ''; renderPlans(); renderPlanBar();
 });
 $('planName').addEventListener('keydown', e => { if(e.key === 'Enter') $('planSave').click(); });
 $('plans').addEventListener('click', e => {
@@ -403,11 +428,12 @@ $('plans').addEventListener('click', e => {
       state.surplus = p.surplus; state.strict = p.strict;
       state.goals = clone(p.goals); state.achieved = clone(p.achieved || []);
       $('surplus').value = state.surplus || ''; $('strict').checked = !!state.strict;
-      open.clear(); resetForm(); save(); render(); toast('Loaded "' + p.name + '"');
+      state.activePlanId = p.id; open.clear(); resetForm(); save(); render(); renderPlans(); renderPlanBar(); toast('Loaded "' + p.name + '" · changes now auto-save to it');
     });
   } else if(btn.dataset.act === 'pdel'){
     twoTap('pd' + id, btn, 'Tap ✔ again to delete this saved plan', () => {
-      plans = plans.filter(x => x.id !== id); savePlans(); renderPlans(); toast('Saved plan deleted');
+      if(state.activePlanId === id){ state.activePlanId = null; save(); }
+      plans = plans.filter(x => x.id !== id); savePlans(); renderPlans(); renderPlanBar(); toast('Saved plan deleted');
     });
   }
 });
@@ -458,6 +484,12 @@ list.addEventListener('pointercancel', endDrag);
 if(state.updated) $('saved').textContent = 'Saved on ' + fmtDate(state.updated);
 render();
 renderPlans();
+renderPlanBar();
+$('planBar').addEventListener('click', () => {
+  $('planBox').open = true;
+  $('planBox').scrollIntoView({behavior:'smooth', block:'nearest'});
+  $('planName').focus({preventScroll:true});
+});
 </script>
 </body>
 </html>
