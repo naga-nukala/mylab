@@ -108,11 +108,8 @@
     <div class="k">Plan name</div>
     <input id="planName" placeholder="e.g. House down payment plan">
     <div class="planrow">
-      <span class="st un" data-role="status">Not saved yet</span>
-      <div class="b">
-        <button data-action="new">New</button>
-        <button class="primary" data-action="saveplan">Save plan</button>
-      </div>
+      <span class="st un" data-role="status">Add a name to auto-save</span>
+      <div class="b"><button data-action="new">New</button></div>
     </div>
   </div>
 
@@ -160,7 +157,7 @@
   var nameEl=document.getElementById('planName');
   var targetEl=document.getElementById('target');
 
-  function blank(){return {name:'',target:'',steps:[],updated:''}}
+  function blank(){return {name:'',target:'',steps:[],updated:'',planId:''}}
   function uid(){return 's'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
   function num(v){var n=parseFloat(String(v==null?'':v).replace(/,/g,''));return isNaN(n)?0:n}
   function inr(n){return '₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
@@ -169,15 +166,22 @@
   function dateStr(iso){if(!iso)return '—';var d=new Date(iso);if(isNaN(d))return '—';return ord(d.getDate())+' '+MON[d.getMonth()]+' '+d.getFullYear()}
   function q(r){return document.querySelector('[data-role='+r+']')}
   function norm(x){
-    return {name:x.name||'',target:x.target||'',updated:x.updated||'',
+    return {name:x.name||'',target:x.target||'',updated:x.updated||'',planId:x.planId||'',
       steps:(x.steps||[]).map(function(s){return {id:s.id||uid(),name:s.name||'',amount:s.amount||'',notes:s.notes||''}})};
   }
-  function sig(p){return JSON.stringify({t:String(p.target||''),s:p.steps.map(function(s){return [s.name,s.amount,s.notes]})})}
-  function findPlan(name){var n=name.trim().toLowerCase();return state.plans.filter(function(p){return p.name.trim().toLowerCase()===n})[0]||null}
+  function byId(id){return state.plans.filter(function(p){return p.id===id})[0]||null}
+  // keep the saved plan in step with the working copy (runs on every change)
+  function syncPlan(){
+    var d=state.draft,name=d.name.trim();if(!name)return;
+    var p=d.planId?byId(d.planId):null,now=new Date().toISOString();
+    var steps=JSON.parse(JSON.stringify(d.steps));
+    if(p){p.name=name;p.target=d.target;p.steps=steps;p.saved=now;}
+    else{p={id:uid(),name:name,target:d.target,steps:steps,saved:now};state.plans.push(p);d.planId=p.id;}
+  }
+  // an unnamed plan has content but nowhere to be saved
   function hasUnsaved(){
-    var d=state.draft;if(!d.steps.length&&!num(d.target))return false;
-    var p=d.name.trim()?findPlan(d.name):null;
-    return !p||sig(p)!==sig(d);
+    var d=state.draft;
+    return !d.planId&&(d.steps.length>0||num(d.target)>0||!!d.name.trim());
   }
 
   function load(){
@@ -185,10 +189,15 @@
       var r=localStorage.getItem(KEY);if(!r)return;var o=JSON.parse(r);
       if(o.draft){state.draft=norm(o.draft);state.plans=Array.isArray(o.plans)?o.plans:[];}
       else if(o.steps){state.draft=norm(o);} // migrate earlier single-plan format
+      var dn=state.draft.name.trim().toLowerCase();
+      if(dn&&!state.draft.planId){
+        var m=state.plans.filter(function(p){return p.name.trim().toLowerCase()===dn})[0];
+        if(m)state.draft.planId=m.id;
+      }
     }catch(e){}
   }
   function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
-  function save(){state.draft.updated=new Date().toISOString();persist()}
+  function save(){state.draft.updated=new Date().toISOString();syncPlan();persist();buildSaved();}
   function toast(msg){
     toastEl.textContent=msg;toastEl.classList.add('show');
     clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastEl.classList.remove('show')},2000);
@@ -227,6 +236,7 @@
     refresh();
   }
   function buildSaved(){
+    disarm();
     var ps=state.plans.slice().sort(function(a,b){return (b.saved||'').localeCompare(a.saved||'')});
     q('savedcount').textContent=ps.length;
     savedEl.innerHTML=ps.length?ps.map(function(p){
@@ -239,10 +249,9 @@
 
   // ---- in-place updates (typing) ----
   function refreshStatus(){
-    var d=state.draft,p=d.name.trim()?findPlan(d.name):null,el=q('status');
-    if(!p){el.className='st un';el.textContent='Not saved yet';}
-    else if(sig(p)!==sig(d)){el.className='st un';el.textContent='Unsaved changes';}
-    else{el.className='st ok';el.textContent='Saved';}
+    var el=q('status');
+    if(state.draft.name.trim()){el.className='st ok';el.textContent='Auto-saved';}
+    else{el.className='st un';el.textContent='Add a name to auto-save';}
   }
   function refresh(){
     var d=state.draft,run=0,total=0;
@@ -296,7 +305,7 @@
 
     if(act==='add'){
       disarm();var s={id:uid(),name:'',amount:'',notes:''};
-      d.steps.push(s);open[s.id]=true;save();build();
+      d.steps.push(s);open={};open[s.id]=true;save();build();
       var rs=listEl.querySelectorAll('.step'),last=rs[rs.length-1];
       last.querySelector('[data-role=name]').focus();
       last.scrollIntoView({block:'center',behavior:'smooth'});
@@ -310,29 +319,21 @@
       var sid=d.steps[i].id;
       if(armed===sid){disarm();d.steps.splice(i,1);delete open[sid];save();build();toast('Step deleted');}
       else arm(b,sid,'Tap again to delete');
-    }else if(act==='saveplan'){
-      var name=d.name.trim();
-      if(!name){toast('Give the plan a name first');nameEl.focus();return;}
-      var snap={id:uid(),name:name,target:d.target,saved:new Date().toISOString(),
-        steps:JSON.parse(JSON.stringify(d.steps))};
-      var ex=findPlan(name);
-      if(ex){snap.id=ex.id;state.plans[state.plans.indexOf(ex)]=snap;toast('Plan updated');}
-      else{state.plans.push(snap);toast('Plan saved');}
-      d.name=name;nameEl.value=name;persist();buildSaved();refreshStatus();
     }else if(act==='new'){
-      if(hasUnsaved()&&armed!=='new'){arm(b,'new','Unsaved changes — tap again to discard');return;}
+      if(hasUnsaved()&&armed!=='new'){arm(b,'new','This plan has no name yet — tap again to discard');return;}
       disarm();state.draft=blank();open={};nameEl.value='';targetEl.value='';persist();build();toast('New plan');
     }else if(act==='loadplan'&&pid){
       var p=state.plans.filter(function(x){return x.id===pid})[0];if(!p)return;
-      if(hasUnsaved()&&armed!=='load:'+pid){arm(b,'load:'+pid,'Unsaved changes — tap again to replace');return;}
+      if(hasUnsaved()&&armed!=='load:'+pid){arm(b,'load:'+pid,'This plan has no name yet — tap again to replace');return;}
       disarm();
-      state.draft=norm({name:p.name,target:p.target,updated:p.saved,steps:JSON.parse(JSON.stringify(p.steps))});
+      state.draft=norm({planId:p.id,name:p.name,target:p.target,updated:p.saved,steps:JSON.parse(JSON.stringify(p.steps))});
       open={};nameEl.value=p.name;targetEl.value=p.target||'';persist();build();
       toast('Loaded “'+p.name+'”');
       window.scrollTo({top:0,behavior:'smooth'});
     }else if(act==='delplan'&&pid){
       if(armed==='plan:'+pid){
         disarm();state.plans=state.plans.filter(function(x){return x.id!==pid});
+        if(state.draft.planId===pid){state.draft=blank();open={};nameEl.value='';targetEl.value='';build();}
         persist();buildSaved();refreshStatus();toast('Plan deleted');
       }else arm(b,'plan:'+pid,'Tap again to delete this saved plan');
     }

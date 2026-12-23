@@ -20,13 +20,16 @@
   button,input{font:inherit;color:inherit;}
   button{cursor:pointer;border:0;background:none;}
   :focus-visible{outline:2px solid var(--mint);outline-offset:2px;}
-  .browser-tabs{height:44px;display:flex;align-items:stretch;gap:4px;padding:5px 8px 0;background:#111c30;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin;}
+  .browser-bar{height:44px;display:flex;align-items:stretch;background:#111c30;border-bottom:1px solid var(--line);}
+  .browser-tabs{height:100%;min-width:0;flex:1;display:flex;align-items:stretch;gap:4px;padding:5px 8px 0;overflow-x:auto;scrollbar-width:thin;}
   .browser-tab-wrap{display:flex;align-items:stretch;flex:none;}
   .browser-tab{display:flex;align-items:center;gap:8px;flex:none;max-width:220px;padding:0 10px;border:1px solid transparent;border-bottom:0;border-radius:9px 9px 0 0;color:var(--sub);font-size:12px;}
   .browser-tab[aria-selected="true"]{background:var(--bg);border-color:var(--line);color:var(--mint);}
   .browser-tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .browser-tab-close{width:20px;height:20px;flex:none;border-radius:6px;color:var(--sub);font-size:15px;line-height:1;}
   .browser-tab-close:hover{background:var(--line);color:var(--txt);}
+  .startup-settings-tab{display:flex;align-items:center;gap:6px;flex:none;padding:0 12px;border-left:1px solid var(--line);color:var(--sub);font-size:12px;}
+  .startup-settings-tab:hover{color:var(--mint);}
   .browser-pages{height:calc(100vh - 44px);height:calc(100dvh - 44px);}
   .browser-home{height:100%;overflow:auto;}
   .wrap{max-width:760px;margin:0 auto;padding:28px 16px 80px;}
@@ -106,6 +109,18 @@
   .fld select{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:14px;color:var(--txt);}
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:40;padding:14px;}
   .sheet{background:var(--card);border:1px solid var(--line);border-radius:18px;width:min(560px,100%);max-height:85vh;overflow:auto;padding:16px;}
+  .startup-sheet{width:min(620px,100%);}
+  .startup-sheet p{color:var(--sub);font-size:12px;line-height:1.5;}
+  .startup-options{display:grid;gap:8px;margin:14px 0;}
+  .startup-mode{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;}
+  .startup-mode input{margin-top:3px;accent-color:var(--mint);}
+  .startup-mode strong,.startup-mode small{display:block;}
+  .startup-mode small{margin-top:3px;color:var(--sub);font-size:11px;line-height:1.4;}
+  .startup-pages{max-height:34vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line);}
+  .startup-pages .chk{cursor:pointer;}
+  .startup-cap{display:flex;align-items:center;gap:10px;margin:12px 0;}
+  .startup-cap select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);}
+  .startup-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
   .sh-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;}
   .sh-head h2{font-size:17px;margin:0;}
   .chf{margin:14px 0 4px;font-size:13px;color:var(--mint);}
@@ -137,11 +152,13 @@
     .ib:hover{background:var(--line);}
     .pick-btn:hover{background:rgba(167,232,197,.12);}
     .browser-tab:hover{color:var(--txt);}
+    .startup-settings-tab:hover{color:var(--mint);}
   }
   .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#334155;color:var(--txt);padding:10px 16px;border-radius:16px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.4);display:none;z-index:50;max-width:90vw;text-align:center;}
 </style>
 </head>
 <body>
+<div class="browser-bar">
 <nav class="browser-tabs" id="browserTabs" role="tablist" aria-label="Open pages">
   <div class="browser-tab-wrap">
     <button class="browser-tab" type="button" role="tab" data-browser-tab="home" aria-selected="true">
@@ -149,6 +166,8 @@
     </button>
   </div>
 </nav>
+<button class="startup-settings-tab" type="button" id="startupSettingsBtn" aria-haspopup="dialog">⚙ Startup tabs</button>
+</div>
 <main class="browser-pages" id="browserPages">
 <section class="browser-home" id="homePage" role="tabpanel" aria-label="Home">
 <div class="wrap">
@@ -244,6 +263,50 @@
 </div>
 </section>
 </main>
+<div class="overlay" id="startupSettings" hidden>
+  <section class="sheet startup-sheet" role="dialog" aria-modal="true" aria-labelledby="startupTitle">
+    <div class="sh-head">
+      <h2 id="startupTitle">Startup tabs</h2>
+      <button class="nc-cancel" type="button" data-startup-close aria-label="Close startup settings">×</button>
+    </div>
+    <p>Choose which pages My Lab opens when you launch it. This preference is saved only in this browser.</p>
+    <div class="startup-options" role="radiogroup" aria-label="Startup tab mode">
+      <label class="startup-mode">
+        <input type="radio" name="startupMode" value="session">
+        <span><strong>Last session</strong><small>Reopen the tool tabs you left open.</small></span>
+      </label>
+      <label class="startup-mode">
+        <input type="radio" name="startupMode" value="chosen">
+        <span><strong>My chosen pages</strong><small>Always open the pages you select below.</small></span>
+      </label>
+      <label class="startup-mode">
+        <input type="radio" name="startupMode" value="most">
+        <span><strong>Most used</strong><small>Open your most frequently used pages, based on activity stored on this device.</small></span>
+      </label>
+    </div>
+    <div id="startupChosenSettings" hidden>
+      <h3 class="chf">Choose pages to open</h3>
+      <div class="startup-pages" id="startupPageChoices"></div>
+    </div>
+    <div id="startupMostSettings" hidden>
+      <label class="startup-cap" for="startupMostCount">
+        Open up to
+        <select id="startupMostCount">
+          <option value="1">1 page</option>
+          <option value="3">3 pages</option>
+          <option value="5">5 pages</option>
+          <option value="8">8 pages</option>
+        </select>
+        from your most-used tools.
+      </label>
+      <p>Usage counts stay on this device. Pages without usage history are not opened automatically.</p>
+    </div>
+    <div class="startup-actions">
+      <button class="nc-cancel" type="button" data-startup-close>Cancel</button>
+      <button class="nc-save" id="saveStartupSettings" type="button">Save</button>
+    </div>
+  </section>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -255,6 +318,8 @@ const REPO_BRANCH = 'main';
 const KEY = 'mylab_index_v1';
 const TAB_KEY = 'mylab_index_tab';
 const OPEN_TABS_KEY = 'mylab_open_page_tabs_v1';
+const STARTUP_KEY = 'mylab_startup_tabs_v1';
+const USAGE_KEY = 'mylab_page_usage_v1';
 const FEEDBACK_KEY = 'mylab_feedback_draft_v1';
 const FEEDBACK_TO = 'nnukala.ai@gmail.com';
 // Last-resort fallback only — used if GitHub can't be reached AND there's no
@@ -299,6 +364,63 @@ function toast(msg){
 let openPageTabs = [];
 let activePageTab = 'home';
 let tabStorageWarningShown = false;
+let startupSettings = { mode: 'session', selected: [], maxMostUsed: 5 };
+function readStartupSettings(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(STARTUP_KEY) || 'null');
+    if(saved && typeof saved === 'object'){
+      startupSettings = {
+        mode: ['session','chosen','most'].includes(saved.mode) ? saved.mode : 'session',
+        selected: Array.isArray(saved.selected) ? saved.selected.filter(path => typeof path === 'string') : [],
+        maxMostUsed: [1,3,5,8].includes(Number(saved.maxMostUsed)) ? Number(saved.maxMostUsed) : 5
+      };
+    }
+  }catch(error){
+    console.error('Could not read startup tab settings.', error);
+    toast('Startup tab settings could not be read.');
+  }
+  return startupSettings;
+}
+function writeStartupSettings(settings){
+  try{
+    localStorage.setItem(STARTUP_KEY, JSON.stringify(settings));
+    startupSettings = settings;
+    return true;
+  }catch(error){
+    console.error('Could not save startup tab settings.', error);
+    toast('Could not save startup settings. Check browser storage permissions.');
+    return false;
+  }
+}
+function pagePath(folder, file){
+  return new URL(encodeURIComponent(folder) + '/' + encodeURIComponent(file), location.href).pathname;
+}
+function allPageEntries(){
+  const entries = [];
+  CATS.forEach(folder => pages(folder).forEach(page => {
+    if(page && typeof page.file === 'string' && /\.html?$/i.test(page.file)){
+      entries.push({ folder, page, path: pagePath(folder, page.file) });
+    }
+  }));
+  return entries;
+}
+function recordPageUsage(url){
+  try{
+    const pageUrl = new URL(url, location.href);
+    if(pageUrl.origin !== location.origin) return;
+    let counts = JSON.parse(localStorage.getItem(USAGE_KEY) || '{}');
+    if(!counts || typeof counts !== 'object' || Array.isArray(counts)) counts = {};
+    const existing = counts[pageUrl.pathname];
+    counts[pageUrl.pathname] = {
+      count: (existing && Number.isFinite(existing.count) ? existing.count : 0) + 1,
+      lastUsed: Date.now()
+    };
+    localStorage.setItem(USAGE_KEY, JSON.stringify(counts));
+  }catch(error){
+    console.error('Could not update page usage history.', error);
+    toast('Page usage history could not be saved.');
+  }
+}
 function persistOpenPageTabs(){
   try{
     localStorage.setItem(OPEN_TABS_KEY, JSON.stringify({
@@ -416,9 +538,10 @@ function installPullToRefresh(doc){
     pullDistance = 0;
   });
 }
-function openPageTab(url, title, persist = true){
+function openPageTab(url, title, persist = true, countUsage = true){
   const pageUrl = new URL(url, location.href);
   if(pageUrl.origin !== location.origin || !/\.html?$/i.test(pageUrl.pathname) || isHomeUrl(pageUrl)) return null;
+  if(countUsage) recordPageUsage(pageUrl.href);
   const id = 'page-' + uid();
   const frame = document.createElement('iframe');
   frame.className = 'browser-frame';
@@ -485,13 +608,91 @@ function restoreOpenPageTabs(){
     const title = typeof tab.title === 'string' && tab.title.trim()
       ? tab.title.trim()
       : titleCase(url.pathname.split('/').pop());
-    const id = openPageTab(url.href, title, false);
+    const id = openPageTab(url.href, title, false, false);
     if(index === activeIndex) restoredActiveId = id;
   });
   if(openPageTabs.length){
     activatePageTab(restoredActiveId || 'home');
   } else {
     persistOpenPageTabs();
+  }
+}
+function renderStartupPageChoices(selected){
+  const selectedPaths = new Set(selected);
+  const html = CATS.map(folder => {
+    const entries = allPageEntries().filter(entry => entry.folder === folder);
+    if(!entries.length) return '';
+    return `<h4 class="chf">${metaFor(folder).icon} ${esc(labelFor(folder))} <small>/${esc(folder)}</small></h4>` +
+      entries.map(({ page, path }) =>
+        `<label class="chk"><input type="checkbox" data-startup-page="${esc(path)}"${selectedPaths.has(path) ? ' checked' : ''}><span>${esc(page.name)}</span></label>`
+      ).join('');
+  }).join('');
+  $('startupPageChoices').innerHTML = html || '<p class="pick-note">No pages are available yet.</p>';
+}
+function updateStartupModeOptions(){
+  const mode = document.querySelector('input[name="startupMode"]:checked');
+  $('startupChosenSettings').hidden = !mode || mode.value !== 'chosen';
+  $('startupMostSettings').hidden = !mode || mode.value !== 'most';
+}
+function openStartupSettings(){
+  startupSettings = readStartupSettings();
+  document.querySelectorAll('input[name="startupMode"]').forEach(input => {
+    input.checked = input.value === startupSettings.mode;
+  });
+  $('startupMostCount').value = String(startupSettings.maxMostUsed);
+  renderStartupPageChoices(startupSettings.selected);
+  updateStartupModeOptions();
+  $('startupSettings').hidden = false;
+  document.querySelector('input[name="startupMode"]:checked').focus();
+}
+function closeStartupSettings(){
+  $('startupSettings').hidden = true;
+}
+function saveStartupSettings(){
+  const mode = document.querySelector('input[name="startupMode"]:checked').value;
+  const selected = Array.from(document.querySelectorAll('[data-startup-page]:checked'))
+    .map(input => input.dataset.startupPage);
+  const settings = {
+    mode,
+    selected,
+    maxMostUsed: Number($('startupMostCount').value)
+  };
+  if(!writeStartupSettings(settings)) return;
+  closeStartupSettings();
+  toast('Startup tabs saved. They will open the next time My Lab launches.');
+}
+function launchStartupTabs(){
+  const settings = readStartupSettings();
+  if(settings.mode === 'session'){
+    restoreOpenPageTabs();
+    return;
+  }
+  const entries = allPageEntries();
+  let selectedEntries = [];
+  if(settings.mode === 'chosen'){
+    const selected = new Set(settings.selected);
+    selectedEntries = entries.filter(entry => selected.has(entry.path));
+  } else {
+    let usage = {};
+    try{ usage = JSON.parse(localStorage.getItem(USAGE_KEY) || '{}'); }
+    catch(error){
+      console.error('Could not read page usage history.', error);
+      toast('Most-used pages could not be determined.');
+    }
+    if(!usage || typeof usage !== 'object' || Array.isArray(usage)) usage = {};
+    selectedEntries = entries
+      .filter(entry => usage[entry.path] && Number.isFinite(usage[entry.path].count) && usage[entry.path].count > 0)
+      .sort((a, b) => usage[b.path].count - usage[a.path].count ||
+        (Number(usage[b.path].lastUsed) || 0) - (Number(usage[a.path].lastUsed) || 0))
+      .slice(0, settings.maxMostUsed);
+  }
+  selectedEntries.forEach(({ folder, page }) => {
+    openPageTab(folder + '/' + encodeURIComponent(page.file), page.name, false, false);
+  });
+  if(openPageTabs.length){
+    activatePageTab(openPageTabs[0].id);
+  } else {
+    activatePageTab('home');
   }
 }
 
@@ -746,6 +947,7 @@ function buildUI(){
     active = ids.includes(saved) ? saved : ids[0];
   }
   renderAll();
+  renderBrowserTabs();
 }
 function selectTab(gid){
   active = gid; q = ''; $('search').value = '';
@@ -836,6 +1038,17 @@ $('browserTabs').addEventListener('click', e => {
   if(close){ closePageTab(close.dataset.closeBrowserTab); return; }
   const tab = e.target.closest('[data-browser-tab]');
   if(tab) activatePageTab(tab.dataset.browserTab);
+});
+$('startupSettingsBtn').addEventListener('click', openStartupSettings);
+$('startupSettings').addEventListener('click', e => {
+  if(e.target === $('startupSettings') || e.target.closest('[data-startup-close]')) closeStartupSettings();
+});
+document.querySelectorAll('input[name="startupMode"]').forEach(input => {
+  input.addEventListener('change', updateStartupModeOptions);
+});
+$('saveStartupSettings').addEventListener('click', saveStartupSettings);
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && !$('startupSettings').hidden) closeStartupSettings();
 });
 document.addEventListener('click', e => {
   if(e.target.id === 'chooser'){ closeChooser(); return; }
@@ -1099,8 +1312,6 @@ $('resetBtn').addEventListener('click', () => {
   location.reload();
 });
 
-restoreOpenPageTabs();
-
 (async function init(){
   const [discovered, raw] = await Promise.all([discoverCategories(), fetchManifest()]);
   CATS = await resolveCategories(discovered, raw);
@@ -1119,6 +1330,7 @@ restoreOpenPageTabs();
     if(added) toast('Picked up new pages from pages.json');
   }
   buildUI();
+  launchStartupTabs();
   if(state.updated) $('savedFoot').textContent = 'Saved on ' + fmtDate(state.updated);
 })();
 

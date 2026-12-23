@@ -37,6 +37,9 @@ textarea{min-height:110px;margin:8px 0;font-size:13px}
 .acts{display:flex;gap:6px;margin-top:8px}.acts button{padding:6px 11px;font-size:13px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--mint);color:#0f1412;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+.mrow{margin-bottom:10px}.mrow small{color:var(--mu)}
+.trk{height:6px;background:#0f1412;border-radius:3px;margin-top:4px;overflow:hidden}.trk i{display:block;height:100%;background:var(--mint);border-radius:3px}
+select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .empty{color:var(--mu);text-align:center;padding:18px 0}
 </style>
 </head>
@@ -44,6 +47,8 @@ textarea{min-height:110px;margin:8px 0;font-size:13px}
 <h1>Grocery Bills</h1>
 
 <div class="card sum" id="sum"></div>
+
+<div class="card" id="mx"><div class="bill" style="margin-bottom:10px"><b>Spend by store</b><select id="mon" aria-label="Month"></select></div><div id="bars"></div></div>
 
 <div class="bar">
   <button class="p" data-act="scan">📷 Scan bill</button>
@@ -220,7 +225,7 @@ function openDraft(d){
   rows();chk();$('#draft').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function rows(){
-  $('#rows').innerHTML=draft.items.map((it,i)=>`<div class="row" data-i="${i}"><input data-role="n" value="${esc(it.n)}" placeholder="Item" aria-label="Item"><input data-role="q" inputmode="decimal" value="${esc(it.q)}" placeholder="Qty" aria-label="Qty"><input data-role="r" inputmode="decimal" value="${esc(it.r)}" placeholder="Rate" aria-label="Rate"><input data-role="a" inputmode="decimal" value="${esc(it.a)}" placeholder="Amount" aria-label="Amount"><button class="d" data-act="rm" aria-label="Remove item">✕</button></div>`).join('');
+  $('#rows').innerHTML=draft.items.map((it,i)=>`<div class="row" data-i="${i}"><input data-role="n" value="${esc(it.n)}" placeholder="Item" aria-label="Item"><input data-role="q" inputmode="decimal" value="${esc(it.q)}" placeholder="Qty" aria-label="Qty"><input data-role="r" inputmode="decimal" value="${esc(it.r)}" placeholder="Rate" aria-label="Rate"><input data-role="a" inputmode="decimal" value="${esc(it.a)}" placeholder="Amount (rate × qty)" aria-label="Amount"><button class="d" data-act="rm" aria-label="Remove item">✕</button></div>`).join('');
 }
 function chk(){
   const sum=draft.items.reduce((s,i)=>s+num(i.a),0),t=num(draft.total),el=$('#chk');
@@ -229,8 +234,27 @@ function chk(){
   el.innerHTML=h;
 }
 
+/* ---------- metrics: spend by store ---------- */
+let mon=today().slice(0,7);
+function renderMetrics(){
+  const ms=[...new Set([today().slice(0,7),...bills.map(b=>b.date.slice(0,7))])].sort().reverse();
+  const ys=[...new Set(ms.map(k=>k.slice(0,4)))];
+  if(mon!=='all'&&!ms.includes(mon)&&!ys.includes(mon))mon=ms[0];
+  const o=(v,l)=>`<option value="${v}"${v===mon?' selected':''}>${l}</option>`;
+  $('#mon').innerHTML=o('all','All time')+`<optgroup label="Year">${ys.map(y=>o(y,y+' (full year)')).join('')}</optgroup><optgroup label="Month">${ms.map(k=>o(k,M[+k.slice(5)-1]+' '+k.slice(0,4))).join('')}</optgroup>`;
+  bars();
+}
+function bars(){
+  const g={},multi=mon.length!==7;
+  bills.filter(b=>mon==='all'||b.date.startsWith(mon)).forEach(b=>{const n=(b.store||'').trim()||'Other',k=n.toLowerCase(),x=g[k]=g[k]||{n,t:0,c:0,m:new Set()};x.t+=b.total;x.c++;x.m.add(b.date.slice(0,7))});
+  const a=Object.values(g).sort((x,y)=>y.t-x.t),tot=a.reduce((s,x)=>s+x.t,0);
+  $('#bars').innerHTML=a.length?a.map(x=>`<div class="mrow"><div class="bill"><span>${esc(x.n)} <small>· ${x.c} bill${x.c>1?'s':''}${multi&&x.m.size>1?' · avg ₹'+inr(x.t/x.m.size)+'/month':''}</small></span><b>₹${inr(x.t)}</b></div><div class="trk"><i style="width:${tot?Math.max(2,x.t/tot*100):0}%"></i></div></div>`).join('')+`<div class="meta">Total ₹${inr(tot)}</div>`:'<div class="empty">No bills in this period</div>';
+}
+$('#mon').addEventListener('change',e=>{mon=e.target.value;bars()});
+
 /* ---------- render ---------- */
 function render(){
+  renderMetrics();
   const ym=today().slice(0,7),mb=bills.filter(b=>b.date.startsWith(ym));
   $('#sum').innerHTML=`<div><b>₹${inr(mb.reduce((s,b)=>s+b.total,0))}</b><span>This month</span></div><div><b>${bills.length}</b><span>Bills</span></div><div><b>₹${inr(mb.reduce((s,b)=>s+(b.saved||0),0))}</b><span>Saved this month</span></div>`;
   const s=[...bills].sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
@@ -243,7 +267,9 @@ function render(){
 document.addEventListener('input',e=>{
   const t=e.target;if(!draft)return;
   if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==='total')chk();return}
-  const r=t.closest('.row');if(r&&t.dataset.role){draft.items[+r.dataset.i][t.dataset.role]=t.value;chk()}
+  const r=t.closest('.row');if(r&&t.dataset.role){const it=draft.items[+r.dataset.i];it[t.dataset.role]=t.value;
+    if(t.dataset.role==='q'||t.dataset.role==='r'){const q=num(it.q),rt=num(it.r);if(q>0&&rt>0){it.a=r2(q*rt);r.querySelector('[data-role=a]').value=it.a}}
+    chk()}
 });
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)scan(f)});
 document.addEventListener('click',e=>{

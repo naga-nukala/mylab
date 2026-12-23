@@ -13,6 +13,7 @@ button.g{background:var(--bg);color:var(--m);border:1px solid #2c3a33}button.x.a
 @media(hover:hover) and (pointer:fine){button:hover{filter:brightness(1.12)}}
 table{border-collapse:collapse;font-size:13px;white-space:nowrap}td,th{padding:6px 8px;border-bottom:1px solid #22302a;text-align:right}td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:var(--c)}.sc{overflow-x:auto}
 .row{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;border-bottom:1px solid #22302a;align-items:center}.row .tx{flex:1;min-width:0}.r2{display:flex;gap:6px;flex-wrap:wrap;width:100%;padding-left:28px}.r2 input[type=time]{width:112px}.r2 select{flex:1;min-width:110px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--m)}#tabs{margin:8px 0}#tn{width:100%;font-weight:600}.h{color:var(--d);font-size:13px;margin:-4px 0 8px}.rl{display:flex;flex-direction:column;font-size:13px;color:var(--d);margin-bottom:6px}.rl input{width:100%}.rvs{display:flex;flex-wrap:wrap;gap:6px;width:100%;padding-left:28px}.rvc{display:flex;align-items:center;gap:4px;background:var(--bg);border:1px solid #2c3a33;border-radius:8px;padding:2px 4px;font-size:13px}.rvc input{width:80px;padding:4px}.rvc button{padding:0 6px}.bk{display:inline-block;font-size:14px;text-decoration:none;padding:4px 0}button[data-ins]{background:var(--o);color:var(--bg);border:0}.dt{font-size:17px;font-weight:600;margin:6px 0}.tb{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.tb a{padding:7px 14px;border-radius:8px;border:1px solid #2c3a33;color:var(--m);text-decoration:none;font-weight:600}.tb a.on{background:var(--m);color:var(--bg)}</style></head><body>
+<div id="sp" hidden style="position:sticky;top:0;z-index:5;background:var(--c);border:1px solid var(--o);border-radius:12px;padding:10px;margin:0 0 8px">Storage is full and your latest change is not saved yet. <button class="x" id="spb" style="margin-top:6px">Backup &amp; free space</button> <span style="color:var(--d);font-size:13px">Downloads a backup, then removes the oldest days only as needed.</span></div>
 <a href="../index.html" class="bk">← Home</a>
 <h1>Time Zone</h1>
 <nav class="tb" id="nav"><a href="#planner" data-v="today">Planner</a><a href="#contributions" data-v="main">Contributions</a><a href="#month" data-v="rep">Reports</a></nav>
@@ -23,6 +24,7 @@ table{border-collapse:collapse;font-size:13px;white-space:nowrap}td,th{padding:6
 <div class="card"><h2>Day total <span id="sum"></span></h2><div id="chips"></div></div>
 <div class="card"><div id="scope"></div><div id="list"></div></div>
 <div class="card"><h2>DS Review</h2><p class="h">Fills from ticked blocks that have a review field. You can also type here.</p><div id="rv"></div><details style="margin:8px 0"><summary>Manage review tags</summary><div id="rvm"></div><div class="fl" style="margin-top:8px"><input id="nr" placeholder="e.g. Meditation (min)"><button id="nra">Add</button></div></details><a href="#day">All day-wise reviews</a></div>
+<div class="card"><h2>Download &amp; clear</h2><p class="h">Uses the date you are viewing. Clear removes that period's ticks, review notes, manual hours and blocks.</p><div class="fl" style="align-items:center"><select id="ps" aria-label="Period"><option value="d">This day</option><option value="m" selected>This month</option><option value="y">This year</option></select><label class="fl" style="align-items:center;gap:4px;font-size:14px"><input type="checkbox" id="pall"> all blocks</label><button class="g" id="pdl">Download</button><button class="g x" id="pcl">Clear</button></div></div>
 <div class="card"><h2>Backup &amp; share</h2><div class="fl"><button class="g" id="ex">Export JSON</button><button class="g" id="im">Import &amp; merge</button><button class="g x" id="ir">Import &amp; replace</button></div><input type="file" id="fi" accept=".json,application/json" hidden></div>
 </section>
 <section id="v-main" hidden><div class="card"><h2>Hours by tag <input id="myr" type="number" style="width:84px" aria-label="Year"></h2><p class="h">Hours come from the blocks you tick on the planner, plus any manual entries.</p><div id="tot"></div></div>
@@ -34,22 +36,33 @@ table{border-collapse:collapse;font-size:13px;white-space:nowrap}td,th{padding:6
 <p class="h" id="rc"></p>
 <div class="card" id="mo"><h2>Tag × month <input id="ryr" type="number" style="width:84px" aria-label="Year"></h2><div class="sc"><table id="t"></table></div></div>
 <div id="dy"></div>
-<div class="card" id="rt"><h2>Review tags</h2><p class="h">Pick one or more tags to see only their entries, grouped by month.</p><div id="rchips"></div><div class="fl" style="margin-top:8px"><button class="g" id="rall">Select all</button><button class="g" id="rclr">Clear</button></div></div>
+<div class="card" id="rt"><h2>Review tags</h2><p class="h">Pick one or more tags to see only their entries, grouped by month.</p><div id="rchips"></div><div class="fl" style="margin-top:8px"><button class="g" id="rall">Select all</button><button class="g" id="rclr">Clear</button><button id="rdla">Download all</button></div></div>
 <div id="rout"></div>
 </section>
 <div id="toast"></div><script>
 const K='tz_v1',$=s=>document.querySelector(s);
 let D;try{D=JSON.parse(localStorage.getItem(K))||{}}catch(e){D={}}
 D.tags=D.tags||['goal-sleep','goal-mundane','goal-passion','goal-health','goal-parenting','goal-career','goal-relationships','goal-office'];D.log=D.log||{};
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
+const KEEP=new Set();
+const okSave=()=>{try{localStorage.setItem(K,JSON.stringify(D));return true}catch(e){return false}};
+const cand=()=>Object.keys(D.log).filter(d=>d!=iso(new Date())&&!KEEP.has(d)).sort();
+const save=()=>{if(okSave()){const sp=$('#sp');if(sp)sp.hidden=true;return true}return freeUp()};
+function freeUp(){let n=0;
+for(const d of cand()){const L=D.log[d];if(L.ov||L.bv){delete L.ov;delete L.ovk;delete L.bv;n++;if(okSave()){const sp=$('#sp');if(sp)sp.hidden=true;toast('Storage was full: freed block details of '+n+' old day(s). Hours and review notes are kept.',6000);return true}}}
+const sp=$('#sp');if(sp)sp.hidden=false;toast('Storage is full. Use Backup & free space at the top to continue.',6000);return false}
+const dl=(n,t,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m||'text/markdown'}));a.download=n;a.click()};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p2=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
-const fd=s=>{const[y,m,d]=s.split('-');return +d+'th '+MN[m-1]+' '+y};
+const ord=n=>n+(n%100>=11&&n%100<=13?'th':['th','st','nd','rd'][n%10]||'th');
+const fd=s=>{const[y,m,d]=s.split('-');return ord(+d)+' '+MN[m-1]+' '+y};
 const H=d=>{const o={},l=D.log[d]||{};for(const k in l.done||{}){const[t,h]=l.done[k];o[t]=(o[t]||0)+h}for(const t in l.man||{})o[t]=(o[t]||0)+l.man[t];return o};
 const f=h=>(Math.round(h*100)/100).toLocaleString('en-IN')+'h';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let tt;const toast=m=>{const e=$('#toast');e.textContent=m;e.className='on';clearTimeout(tt);tt=setTimeout(()=>e.className='',1600)};
-let arm=null;const twice=(k,fn)=>{if(arm===k){arm=null;fn()}else{arm=k;toast('Tap again to confirm');setTimeout(()=>{if(arm===k)arm=null},2500)}};
+let tt;const toast=(m,ms)=>{const e=$('#toast');e.textContent=m;e.className='on';clearTimeout(tt);tt=setTimeout(()=>e.className='',ms||1600)};
+let arm=null;const twice=(k,fn,msg)=>{if(arm===k){arm=null;fn()}else{arm=k;toast(msg||'Tap again to confirm');setTimeout(()=>{if(arm===k)arm=null},2500)}};
+$('#spb').onclick=e=>twice('sp',()=>{dl('time-zone-backup-'+iso(new Date())+'.json',JSON.stringify(D,null,1),'application/json');let n=0,last='';
+for(const d of cand()){delete D.log[d];n++;last=d;if(okSave()){$('#sp').hidden=true;toast('Backup downloaded. Removed the '+n+' oldest day(s), up to '+fd(last)+'.',6000);return}}
+toast('Still not enough room. Use Clear on the Planner to remove old months.',6000)},'Download a backup and delete the oldest days? Tap again');
 D.rvf=D.rvf||[{n:'Sleep',a:1},{n:'Water (L)',u:1},{n:'Steps',u:1},{n:'Breakfast'},{n:'Lunch'},{n:'Dinner'},{n:'Vitamin D (min)',u:1,a:1},{n:'Snax'},{n:'Learn'},{n:'Parenting'},{n:'Health issue'},{n:'Graha'}];const RVn=()=>D.rvf.map(x=>x.n);
 const R={};
 (()=>{const uid=()=>Math.random().toString(36).slice(2,8);
@@ -102,7 +115,7 @@ const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 function stat(){resnap();const B=blocks(),h=H(day),dn=Object.values(h).reduce((a,x)=>a+x,0);
 $('#sum').textContent=f(dn)+' logged';
 $('#chips').innerHTML=Object.entries(h).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span class="chip">#${esc(t)} ${f(v)}</span>`).join('')||'<span style="color:var(--d)">Tick a block to add its hours.</span>'}
-function draw(){blocks();chainSleep();const k=cur(),B=fixB(blocks()),m=D.tm[k],L=D.log[day]||{};$('#hd').textContent=DN[dow]+', '+fd(day);$('#dp').value=day;
+function draw(){KEEP.clear();KEEP.add(day);blocks();chainSleep();const k=cur(),B=fixB(blocks()),m=D.tm[k],L=D.log[day]||{};$('#hd').textContent=DN[dow]+', '+fd(day);$('#dp').value=day;
 $('#tabs').innerHTML=Object.keys(D.tm).map(x=>`<button class="${x==k?'':'g'}" data-tab="${x}">${esc(D.tm[x].n)}</button>`).join('')+'<button class="g" data-new>+ New</button>';
 $('#tinfo').innerHTML=`<input id="tn" value="${esc(m.n)}" aria-label="Template name"><div class="fl" style="margin-top:8px">${DS.map((n,i)=>`<button class="${m.d.includes(i)?'':'g'}" data-day="${i}">${n}</button>`).join('')}</div><div style="color:var(--d);font-size:13px;margin:6px 0">Loads on the selected days. A tab loads your latest day on that template.</div><div class="fl"><button class="g" data-dup>Duplicate</button><button class="g x" data-rm>Delete template</button></div>`;
 $('#list').innerHTML=B.map((b,i)=>`<div class="row" data-i="${i}"><input type="checkbox" data-f="done" aria-label="Done" ${L.done&&L.done[b.id]?'checked':''}><input class="tx" data-f="t" value="${esc(b.t)}"><div class="r2"><input type="time" data-f="s" data-p="${b.s}" value="${b.s}"><input type="time" data-f="e" data-p="${b.e}" value="${b.e}"><select data-f="g">${opts(b.g)}</select><button class="g" data-ins="${i}" aria-label="Add block after this">＋</button><button class="g x" data-del="${i}" aria-label="Delete">✕</button></div>${rvh(b,L)}</div>`).join('');
@@ -128,7 +141,7 @@ else if(c=='save')twice('sv',()=>{D.tpl[k]=blocks().map(b=>({...b,r:[...rl(b)]})
 if(arm)e.target.classList.add('arm')};
 $('#list').onclick=e=>{const B=blocks(),rk=e.target.dataset.rrm;if(rk!=null){const b=B[e.target.closest('.row').dataset.i];setR(b,rl(b).filter(x=>x!=rk));{const L=lg();L.ed=1;if(L.bv&&L.bv[b.id])delete L.bv[b.id][rk]}syncRv();save();draw();return}if(e.target.dataset.ins!=null)return ins(+e.target.dataset.ins);const i=e.target.dataset.del;if(i==null)return;const b=B[i];twice('d'+b.id,()=>{const L=lg();L.ed=1;if(L.done)delete L.done[b.id];B.splice(i,1);save();draw();toast('Deleted')});if(arm)e.target.classList.add('arm')};
 function syncRv(){const L=lg(),B=blocks(),a={},mp=new Set,F={};D.rvf.forEach(x=>F[x.n]=x);L.rv=L.rv||{};L.au=L.au||{};
-for(const b of B)for(const n of rn(b,L)){const x=F[n];if(!x)continue;mp.add(n);if(!(L.done&&L.done[b.id]))continue;let v=String((((L.bv||{})[b.id])||{})[n]||'').trim();if(!v&&x.a)v=x.u?(/\(min/i.test(x.n)?Math.round(dur(b)*60):dur(b)):f(dur(b));if(v!=='')(a[n]=a[n]||[]).push(v)}
+for(const b of B)for(const n of rn(b,L)){const x=F[n];if(!x)continue;mp.add(n);if(!(L.done&&L.done[b.id]))continue;let v=String((((L.bv||{})[b.id])||{})[n]||'').trim();if(x.a){if(x.u){if(!v)v=/\(min/i.test(x.n)?Math.round(dur(b)*60):dur(b)}else v=f(dur(b))+(v?' - '+v:'')};if(v!=='')(a[n]=a[n]||[]).push(v)}
 for(const k of mp){if(a[k]){L.rv[k]=F[k].u?String(Math.round(a[k].reduce((p,q)=>p+(+q||0),0)*100)/100):a[k].join(', ');L.au[k]=1}else if(L.au[k]){delete L.rv[k];delete L.au[k]}}
 fillRv()}
 function fillRv(){const r=(D.log[day]||{}).rv||{};document.querySelectorAll('#rv input').forEach(i=>i.value=r[i.dataset.k]||'')}
@@ -147,6 +160,15 @@ $('#rv').oninput=e=>{const k=e.target.dataset.k;if(!k)return;const L=lg();(L.rv=
 const setDay=d=>{if(!d)return;day=d;const[y,m,dd]=d.split('-');dow=new Date(y,m-1,dd).getDay();draw()};
 const shift=n=>{const[y,m,dd]=day.split('-');setDay(iso(new Date(y,m-1,+dd+n)))};
 $('#pv').onclick=()=>shift(-1);$('#nx').onclick=()=>shift(1);$('#td').onclick=()=>setDay(TD);$('#dp').onchange=e=>setDay(e.target.value);
+const inSc=(d,sc)=>sc=='y'?d.slice(0,4)==day.slice(0,4):sc=='m'?d.slice(0,7)==day.slice(0,7):d==day;
+const t12=s=>{const[h,m]=s.split(':'),n=+h;return (n%12||12)+':'+m+' '+(n<12?'AM':'PM')};
+const hnd=k=>k.replace(/\(.*?\)/g,'').split(/[^A-Za-z0-9]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join('');
+function pmd(sc,all){let out='';for(const d of Object.keys(D.log).filter(d=>inSc(d,sc)).sort()){const L=D.log[d],B=L.ov;if(!B)continue;
+const ln=B.filter(b=>all||(L.done&&L.done[b.id])).map(b=>{const bv=(L.bv||{})[b.id]||{},rs=rn(b,L).map(k=>{const v=String(bv[k]||'').trim();return ' @'+hnd(k)+(v?' - '+v:'')}).join('');return t12(b.s)+' - '+t12(b.e)+' - '+b.t+' #'+b.g+rs});
+if(ln.length)out+='## '+fd(d)+'\n'+ln.join('\n')+'\n\n'}return out}
+$('#pdl').onclick=()=>{const sc=$('#ps').value,t=pmd(sc,$('#pall').checked);if(!t)return toast('Nothing to download for this period');dl('time-zone-planner-'+(sc=='y'?day.slice(0,4):sc=='m'?day.slice(0,7):day)+'.md',t);toast('Downloaded')};
+$('#pcl').onclick=e=>{const sc=$('#ps').value,ds=Object.keys(D.log).filter(d=>inSc(d,sc));if(!ds.length)return toast('Nothing to clear');
+twice('pc'+sc,()=>{ds.forEach(d=>delete D.log[d]);save();drawRv();draw();toast('Cleared '+ds.length+' day(s)')},'Clear '+ds.length+' day(s) of '+(sc=='y'?'the year':sc=='m'?'the month':'this day')+'? Tap again');if(arm)e.target.classList.add('arm')};
 let mode='merge';
 function imp(o){if(!o||typeof o!='object'||!o.tpl||!o.tm)return toast('Not a Time Zones file');
 if(mode=='replace'){D={tags:o.tags||D.tags,log:o.log||{},tpl:o.tpl,tm:o.tm,rvf:o.rvf||D.rvf}}
@@ -201,11 +223,16 @@ return`<div class="card"><h2>${mlabel(m.k)} <span>${m.rows.length} day(s)</span>
 $('#rc').textContent=sel.size&&ql()?r.reduce((a,m)=>a+m.rows.length,0)+' day(s) match':''}
 $('#rchips').onclick=e=>{const k=e.target.dataset.rk;if(k==null)return;sel.has(k)?sel.delete(k):sel.add(k);D.rsel=[...sel];save();draw()};
 $('#rall').onclick=()=>{document.querySelectorAll('#rchips [data-rk]').forEach(b=>sel.add(b.dataset.rk));D.rsel=[...sel];save();draw()};
+function tagMd(k){const mo={};Object.keys(D.log).sort().forEach(d=>{const v=String((D.log[d].rv||{})[k]||'').trim();if(v)(mo[d.slice(0,7)]=mo[d.slice(0,7)]||[]).push([d,v])});const ks=Object.keys(mo).sort();
+return ks.length?'# Time Zone - '+k+'\n'+ks.map(m=>'\n## '+mlabel(m)+'\n'+mo[m].map(([d,v])=>'- '+fd(d)+': '+v).join('\n')).join('\n')+'\n':null}
+$('#rdla').onclick=()=>{const all=[...new Set([...RVn(),...Object.values(D.log).flatMap(L=>Object.keys(L.rv||{}))])];let n=0;
+all.forEach(k=>{const t=tagMd(k);if(!t)return;setTimeout(()=>dl(k.replace(/[^\w.-]+/g,'-').replace(/^-+|-+$/g,'')+'.md',t),n*400);n++});
+toast(n?'Downloading '+n+' file(s), one per tag':'No review entries to download')};
 $('#rclr').onclick=()=>{sel.clear();D.rsel=[];save();draw()};
 function md(){const s=ql(),fl=s?'\nFilter: "'+q.trim()+'"\n':'';
-if(V=='review'){return '# Time Zone - Review tags: '+[...sel].join(', ')+'\n'+fl+rdata().map(m=>'\n## '+mlabel(m.k)+'\n'+m.rows.map(x=>'- '+fd(x.d)+' - '+x.e.map(([k,v])=>k+': '+v).join('; ')).join('\n')).join('\n')+'\n'}
+if(V=='review'){return '# Time Zone - Review tags: '+[...sel].join(', ')+'\n'+fl+rdata().reverse().map(m=>'\n## '+mlabel(m.k)+'\n'+m.rows.slice().reverse().map(x=>'- '+fd(x.d)+' - '+x.e.map(([k,v])=>k+': '+v).join('; ')).join('\n')).join('\n')+'\n'}
 if(V=='month'){const r=mdata();return `# Time Zone - Monthly contributions ${Y}\n${fl}\n| Tag | ${MN.join(' | ')} | Total |\n|---|${MN.map(()=>'---|').join('')}---|\n`+r.map(x=>`| #${x.t} | ${x.a.map(h=>h?f(h):'-').join(' | ')} | ${f(sum(x.a))} |`).join('\n')+'\n'}
-return '# Time Zone - Day-wise contributions\n'+fl+ddata().map(x=>`\n## ${fd(x.d)} (${f(x.tot)})\n`+x.h.map(([t,v])=>`- #${t}: ${f(v)}`).join('\n')+(x.r.length?'\n\nReview\n'+x.r.map(([k,v])=>`- ${k}: ${v}`).join('\n'):'')).join('\n')+'\n'}
+return '# Time Zone - Day-wise contributions\n'+fl+ddata().reverse().map(x=>`\n## ${fd(x.d)} (${f(x.tot)})\n`+x.h.map(([t,v])=>`- #${t}: ${f(v)}`).join('\n')+(x.r.length?'\n\nReview\n'+x.r.map(([k,v])=>`- ${k}: ${v}`).join('\n'):'')).join('\n')+'\n'}
 document.querySelector('[data-rv="month"]').parentNode.onclick=e=>{const v=e.target.dataset.rv;if(v)location.hash=v};
 $('#rq').oninput=e=>{q=e.target.value;draw()};
 $('#ryr').onchange=e=>{Y=+e.target.value||Y;draw()};
