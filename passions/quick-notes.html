@@ -8,11 +8,11 @@
 <style>
 :root{--bg:#0f1412;--panel:#151c19;--raise:#1c2622;--line:#26322d;--text:#e6efe9;--mute:#8a9a92;--mint:#a7e8c5;--coral:#ff8c70;--side:290px}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--mint);outline-offset:1px}
-.app{display:flex;height:100dvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.app{position:fixed;left:0;right:0;top:0;display:flex;height:100dvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .btn{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:7px 12px;white-space:nowrap}
 .btn.primary{background:var(--mint);color:#0b1a12;border-color:var(--mint);font-weight:600}
 .btn.danger{color:var(--coral)}
@@ -52,6 +52,8 @@ button{cursor:pointer}
 .mode-edit #pv,.mode-preview #ed{display:none}
 .mode-edit #ed,.mode-preview #pv{border-left:0}
 .split-only{display:none}
+.tools{display:flex;gap:8px;padding:6px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.empty .tools{display:none}
 .stat{padding:4px 14px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
 .rel{display:flex;gap:24px;flex-wrap:wrap;padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--panel);max-height:28vh;overflow:auto}
 .rel>div{flex:1;min-width:200px}
@@ -109,7 +111,6 @@ button{cursor:pointer}
   <header class="bar">
    <button class="btn menu" data-act="menu" aria-label="Notes list">☰ Notes</button>
    <input id="title" placeholder="Note title" aria-label="Note title" autocomplete="off">
-   <button class="btn" data-act="table" title="Insert table">Table</button>
    <div class="seg" role="group" aria-label="View">
     <button data-mode="edit">Edit</button><button class="split-only" data-mode="split">Split</button><button data-mode="preview">Preview</button>
    </div>
@@ -120,6 +121,7 @@ button{cursor:pointer}
    <textarea id="ed" spellcheck="false" placeholder="Write in Markdown. Link notes with [[Note title]], add #tags, tick tasks with - [ ]"></textarea>
    <article id="pv"></article>
   </div>
+  <div class="tools" id="tools"><button class="btn" data-act="stamp" title="Insert date and time">Date &amp; time</button><button class="btn" data-act="table" title="Insert table">Table</button></div>
   <div class="stat" id="stat"></div>
   <section class="rel" id="rel"></section>
  </main>
@@ -137,7 +139,8 @@ function $(s){return document.querySelector(s)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Storage full. Export a backup.')}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function fmtDate(ts){var d=new Date(ts);return String(d.getDate()).padStart(2,'0')+'th '+MON[d.getMonth()]+' '+d.getFullYear()}
+function ord(n){var v=n%100;return n+(v>=11&&v<=13?'th':(['th','st','nd','rd'][n%10]||'th'))}
+function fmtDate(ts){var d=new Date(ts);return ord(d.getDate())+' '+MON[d.getMonth()]+' '+d.getFullYear()}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 var tt;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('show')},2200)}
 function cur(){return S.notes.find(function(n){return n.id===S.active})}
@@ -206,7 +209,7 @@ function renderRel(){
  el.innerHTML='<div><h3>Linked from ('+back.length+')</h3>'+(back.length?back.map(function(o){return '<button class="chip" data-id="'+o.id+'">'+esc(o.title)+'</button>'}).join(''):'<p>No note links here yet. Type [['+esc(n.title)+']] in another note.</p>')+'</div><div><h3>Links to ('+out.length+')</h3>'+(out.length?out.map(function(l){return '<button class="chip'+(byTitle(l)?'':' new')+'" data-link="'+esc(l)+'">'+esc(l)+'</button>'}).join(''):'<p>No links yet. Type [[ and a note title.</p>')+'</div>';
 }
 function renderStat(){var n=cur();if(!n)return;var w=(n.body.trim()?n.body.trim().split(/\s+/).length:0);$('#stat').textContent='Updated '+fmtDate(n.updated)+' · '+w.toLocaleString('en-IN')+(w===1?' word':' words')}
-function setMode(m){S.mode=m;$('#pane').className='pane mode-'+m;document.querySelectorAll('[data-mode]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.mode===m)});if(m!=='edit')renderPreview();save()}
+function setMode(m){S.mode=m;$('#pane').className='pane mode-'+m;$('#tools').style.display=m==='preview'?'none':'';document.querySelectorAll('[data-mode]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.mode===m)});if(m!=='edit')renderPreview();save()}
 function openNote(id,focus){
  var n=S.notes.find(function(x){return x.id===id});if(!n)return;
  S.active=id;$('#title').value=n.title;$('#ed').value=n.body;
@@ -230,6 +233,10 @@ function del(){
  var n=cur();if(!n)return;
  S.notes=S.notes.filter(function(x){return x!==n});disarm();toast('Deleted "'+(n.title||'Untitled')+'"');
  if(S.notes.length)openNote(S.notes.slice().sort(function(a,b){return b.updated-a.updated})[0].id);else showEmpty();save()}
+function insertStamp(){
+ if(!cur())return;if(S.mode==='preview')setMode('edit');
+ var d=new Date(),t=fmtDate(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),ed=$('#ed');
+ ed.focus();ed.setRangeText(t,ed.selectionStart,ed.selectionEnd,'end');ed.dispatchEvent(new Event('input'))}
 function insertTable(){
  var n=cur();if(!n)return;if(S.mode==='preview')setMode('edit');
  var ed=$('#ed'),v=ed.value,p=ed.selectionStart,pre=p===0?'':(v[p-1]!=='\n'?'\n\n':(p>1&&v[p-2]!=='\n'?'\n':''));
@@ -277,6 +284,7 @@ document.addEventListener('click',function(e){
   else if(d.act==='daily')daily();
   else if(d.act==='del')del();
   else if(d.act==='table')insertTable();
+  else if(d.act==='stamp')insertStamp();
   else if(d.act==='export')exportAll();
   else if(d.act==='menu')$('#app').classList.add('open');
   if(d.act==='new')$('#app').classList.remove('open');return}
@@ -287,6 +295,11 @@ document.addEventListener('click',function(e){
 $('#app').addEventListener('click',function(e){if(e.target.id==='app'&&this.classList.contains('open'))this.classList.remove('open')});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#app').classList.remove('open')});
 
+/* keep the layout inside the visible area when the on-screen keyboard opens */
+$('#tools').addEventListener('mousedown',function(e){e.preventDefault()});
+if(window.visualViewport){var vv=window.visualViewport,ap=$('#app');
+ var fit=function(){ap.style.height=vv.height+'px';ap.style.top=vv.offsetTop+'px';if(window.scrollY)window.scrollTo(0,0)};
+ vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}
 /* start */
 if(fresh&&!S.notes.length){
  var t=Date.now();
