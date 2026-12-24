@@ -54,6 +54,10 @@ button{cursor:pointer}
 .split-only{display:none}
 .tools{display:flex;gap:8px;padding:6px 14px;border-top:1px solid var(--line);background:var(--panel)}
 .empty .tools{display:none}
+.tools{overflow-x:auto}
+.ib{width:40px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib b,.ib i{font:700 17px Georgia,serif}
 .stat{padding:4px 14px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
 .rel{display:flex;gap:24px;flex-wrap:wrap;padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--panel);max-height:28vh;overflow:auto}
 .rel>div{flex:1;min-width:200px}
@@ -121,7 +125,7 @@ button{cursor:pointer}
    <textarea id="ed" spellcheck="false" placeholder="Write in Markdown. Link notes with [[Note title]], add #tags, tick tasks with - [ ]"></textarea>
    <article id="pv"></article>
   </div>
-  <div class="tools" id="tools"><button class="btn" data-act="stamp" title="Insert date and time">Date &amp; time</button><button class="btn" data-act="table" title="Insert table">Table</button></div>
+  <div class="tools" id="tools"><button class="btn ib" data-act="stamp" title="Insert date and time" aria-label="Insert date and time"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/></svg></button><button class="btn ib" data-act="table" title="Insert table" aria-label="Insert table"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button><button class="btn ib" data-act="task" title="Tick box (toggle on this line)" aria-label="Tick box (toggle on this line)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="16" height="16" rx="3"/><path d="m7 12 3 3 6-6"/></svg></button><button class="btn ib" data-act="bold" title="Bold" aria-label="Bold"><b>B</b></button><button class="btn ib" data-act="italic" title="Italic" aria-label="Italic"><i>I</i></button><button class="btn ib" data-act="copy" title="Copy selection (or whole note)" aria-label="Copy selection (or whole note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><button class="btn ib" data-act="paste" title="Paste" aria-label="Paste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg></button></div>
   <div class="stat" id="stat"></div>
   <section class="rel" id="rel"></section>
  </main>
@@ -233,6 +237,26 @@ function del(){
  var n=cur();if(!n)return;
  S.notes=S.notes.filter(function(x){return x!==n});disarm();toast('Deleted "'+(n.title||'Untitled')+'"');
  if(S.notes.length)openNote(S.notes.slice().sort(function(a,b){return b.updated-a.updated})[0].id);else showEmpty();save()}
+function edOpen(){if(!cur())return null;if(S.mode==='preview')setMode('edit');var e=$('#ed');e.focus();return e}
+function fire(e){e.dispatchEvent(new Event('input'))}
+function wrap(mk){var e=edOpen();if(!e)return;var a=e.selectionStart,b=e.selectionEnd,v=e.value,k=mk.length;
+ if(a>=k&&v.slice(a-k,a)===mk&&v.slice(b,b+k)===mk){e.setRangeText(v.slice(a,b),a-k,b+k,'end');e.setSelectionRange(a-k,b-k)}
+ else if(a===b){e.setRangeText(mk+mk,a,b,'end');e.setSelectionRange(a+k,a+k)}
+ else{e.setRangeText(mk+v.slice(a,b)+mk,a,b,'end');e.setSelectionRange(a+k,b+k)}
+ fire(e)}
+function taskLine(){var e=edOpen();if(!e)return;var v=e.value,p=e.selectionStart,ls=v.lastIndexOf('\n',p-1)+1,le=v.indexOf('\n',p);if(le<0)le=v.length;
+ var line=v.slice(ls,le),m,nl;
+ if((m=line.match(/^(\s*)[-*]\s+\[[ x]\]\s?(.*)$/i)))nl=m[1]+m[2];
+ else if((m=line.match(/^(\s*)[-*]\s+(.*)$/)))nl=m[1]+'- [ ] '+m[2];
+ else{m=line.match(/^(\s*)(.*)$/);nl=m[1]+'- [ ] '+m[2]}
+ e.setRangeText(nl,ls,le,'end');e.setSelectionRange(ls+nl.length,ls+nl.length);fire(e)}
+function copyTxt(){var n=cur();if(!n)return;var e=$('#ed'),sel=S.mode!=='preview'&&e.selectionStart!==e.selectionEnd,t=sel?e.value.slice(e.selectionStart,e.selectionEnd):n.body;
+ function ok(){toast(sel?'Copied selection':'Copied whole note')}
+ function fb(){var x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.appendChild(x);x.select();try{document.execCommand('copy');ok()}catch(err){toast('Copy failed')}x.remove()}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb()}
+function pasteTxt(){var e=edOpen();if(!e)return;
+ if(!(navigator.clipboard&&navigator.clipboard.readText)){toast('Paste blocked here. Long-press the note to paste.');return}
+ navigator.clipboard.readText().then(function(t){if(!t){toast('Clipboard is empty');return}e.setRangeText(t,e.selectionStart,e.selectionEnd,'end');fire(e)},function(){toast('Clipboard blocked. Long-press the note to paste.')})}
 function insertStamp(){
  if(!cur())return;if(S.mode==='preview')setMode('edit');
  var d=new Date(),t=fmtDate(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),ed=$('#ed');
@@ -285,6 +309,11 @@ document.addEventListener('click',function(e){
   else if(d.act==='del')del();
   else if(d.act==='table')insertTable();
   else if(d.act==='stamp')insertStamp();
+  else if(d.act==='task')taskLine();
+  else if(d.act==='bold')wrap('**');
+  else if(d.act==='italic')wrap('*');
+  else if(d.act==='copy')copyTxt();
+  else if(d.act==='paste')pasteTxt();
   else if(d.act==='export')exportAll();
   else if(d.act==='menu')$('#app').classList.add('open');
   if(d.act==='new')$('#app').classList.remove('open');return}
