@@ -47,6 +47,9 @@ input[type=month]{color-scheme:dark}
 .err{color:var(--coral);font-size:13px;margin-top:8px;min-height:18px}
 
 /* chips */
+.seg.two{grid-template-columns:1fr 1fr}
+.chips.sub{margin-top:-4px}
+.chips.sub .chip{font-size:12px;padding:5px 12px}
 .chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
 .chip{padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
 .chip.on{border-color:var(--mint);color:var(--mint)}
@@ -57,6 +60,11 @@ input[type=month]{color-scheme:dark}
 .sg-l1{display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
 .sg-l1 .nm{font-weight:600;overflow-wrap:anywhere}
 .sg-l1 .rg{margin-left:auto;color:var(--muted);font-size:12px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:0;margin:0 0 10px;cursor:pointer;text-align:left}
+.sec-h .chev{transform:rotate(90deg)}
+.card.fold .sec-h{margin-bottom:0}
+.card.fold .sec-h .chev{transform:none}
+.card.fold .sec-b{display:none}
 .chev{font-size:10px;color:var(--muted);transition:transform .15s}
 .sg.open .chev{transform:rotate(90deg)}
 .sg-l2{font-size:12px;color:var(--muted);margin-top:4px}
@@ -66,7 +74,8 @@ input[type=month]{color-scheme:dark}
 .tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}
 .tag.Plot{background:rgba(167,232,197,.15);color:var(--mint)}
 .tag.Field{background:rgba(232,213,143,.15);color:#e8d58f}
-.tag.Flat{background:rgba(255,140,112,.15);color:var(--coral)}
+.tag.Individual{background:rgba(201,182,255,.15);color:#c9b6ff}
+.tag.Flat,.tag.Flats{background:rgba(255,140,112,.15);color:var(--coral)}
 .cnt{font-size:12px;color:var(--muted)}
 .mets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
 .mets div b{display:block;font-size:14px}
@@ -124,12 +133,17 @@ input[type=month]{color-scheme:dark}
       <button type="button" data-type="Flat">Flat</button>
       <button type="button" data-type="Field">Field</button>
     </div>
+    <div class="seg two" id="kindSeg" hidden>
+      <button type="button" data-kind="Flats" class="on">Flats</button>
+      <button type="button" data-kind="Individual">Individual</button>
+    </div>
     <div class="grid">
       <div class="full"><label for="place">Place</label><input id="place" list="places" placeholder="e.g. Gajwel" autocomplete="off"><datalist id="places"></datalist></div>
       <div><label for="month">Month - Year</label><input id="month" type="month"></div>
       <div id="yardsWrap"><label for="yards" id="yardsLbl">Yards (sq yd)</label><input id="yards" type="number" inputmode="decimal" min="0" step="any" placeholder="200"></div>
+      <div id="builtWrap" hidden><label for="built">Built-up area (sq ft, optional)</label><input id="built" type="number" inputmode="decimal" min="0" step="any" placeholder="1800"></div>
       <div id="acresWrap" hidden><label for="acres">No. of acres</label><input id="acres" type="number" inputmode="decimal" min="0" step="any" placeholder="2.5"></div>
-      <div id="priceWrap" hidden><label for="price">Flat price (₹)</label><input id="price" type="number" inputmode="decimal" min="0" step="any" placeholder="4500000"></div>
+      <div id="priceWrap" hidden><label for="price" id="priceLbl">Flat price (₹)</label><input id="price" type="number" inputmode="decimal" min="0" step="any" placeholder="4500000"></div>
       <div><label for="rate" id="rateLbl">Rate per sq yd (₹)</label><input id="rate" type="number" inputmode="decimal" min="0" step="any" placeholder="15000"></div>
       <div id="udsWrap" hidden><label for="uds">UDS (sq yd, optional)</label><input id="uds" type="number" inputmode="decimal" min="0" step="any" placeholder="40"></div>
       <div id="rentWrap" hidden><label for="rent">Monthly rent (₹)</label><input id="rent" type="number" inputmode="decimal" min="0" step="any" placeholder="18000"></div>
@@ -155,6 +169,11 @@ input[type=month]{color-scheme:dark}
     <button class="chip" data-f="Flat">Flat</button>
     <button class="chip" data-f="Field">Field</button>
   </div>
+  <div class="chips sub" id="fsub" hidden>
+    <button class="chip on" data-k="All">All flat</button>
+    <button class="chip" data-k="Flats">Flats</button>
+    <button class="chip" data-k="Individual">Individual</button>
+  </div>
 
   <div class="card">
     <p class="sec">Lowest rate by place</p>
@@ -164,11 +183,16 @@ input[type=month]{color-scheme:dark}
       <button class="chip" data-c="Flat">Flat</button>
       <button class="chip" data-c="Field">Field</button>
     </div>
+    <div class="chips sub" id="csub" hidden>
+      <button class="chip on" data-k="All">All flat</button>
+      <button class="chip" data-k="Flats">Flats</button>
+      <button class="chip" data-k="Individual">Individual</button>
+    </div>
     <div class="chartbox" id="chart"></div>
     <div class="legend" id="legend"></div>
   </div>
-  <div class="card"><p class="sec">Area-wise metrics</p><div id="areas"></div></div>
-  <div class="card"><p class="sec">All entries</p><div id="list"></div></div>
+  <div class="card" id="cardAreas"><button class="sec-h" type="button" data-sec="areas" aria-expanded="true"><span>Area-wise metrics</span><span class="chev">▶</span></button><div class="sec-b" id="areas"></div></div>
+  <div class="card" id="cardList"><button class="sec-h" type="button" data-sec="list" aria-expanded="true"><span id="listTitle">All entries</span><span class="chev">▶</span></button><div class="sec-b" id="list"></div></div>
 </div>
 <div id="lb"><img alt="Photo"></div>
 <div id="toast"></div>
@@ -177,8 +201,8 @@ input[type=month]{color-scheme:dark}
 (function(){
   var KEY='flat_plot_rates_v1';
   var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var state={items:[],filter:'All',chartFilter:'All'};
-  var form={type:'Plot',editId:null,images:[]};
+  var state={items:[],filter:'All',chartFilter:'All',flatKind:'All',chartKind:'All',fold:{}};
+  var form={type:'Plot',kind:'Flats',editId:null,images:[]};
   var armTimer=null, armId=null;
 
   function $(id){return document.getElementById(id)}
@@ -195,53 +219,78 @@ input[type=month]{color-scheme:dark}
       if(x.type==='Field')return;
       if(!(+x.yards)&&+x.sqft)x.yards=(x.type==='Plot')?x.sqft/9:+x.sqft;
       delete x.sqft;
+      if(x.type==='Flat'&&!x.kind)x.kind='Flats';
     });
   }
-  function unitName(t){return t==='Field'?'acre':t==='Flat'?'sq ft':'sq yd'}
+  /* segment = what is compared with what: Plot, Flats, Individual (houses), Field */
+  function segOf(x){return x.type==='Flat'?(x.kind==='Individual'?'Individual':'Flats'):x.type}
+  function unitName(s){return s==='Field'?'acre':s==='Flats'?'sq ft':'sq yd'}
   function areaTxt(x){
     if(x.type==='Field')return inr(x.acres)+' acres';
+    if(x.type==='Flat'&&x.kind==='Individual')return inr(x.yards)+' sq yd land'+(+x.builtup?' · '+inr(x.builtup)+' sq ft built-up':'');
     return inr(x.yards)+(x.type==='Flat'?' sq ft':' sq yd');
   }
   function load(){
-    try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)){state.items=s.items;state.filter=s.filter||'All';state.chartFilter=s.chartFilter||'All';migrate()}}catch(e){}
+    try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)){state.items=s.items;state.filter=s.filter||'All';state.chartFilter=s.chartFilter||'All';state.flatKind=s.flatKind||'All';state.chartKind=s.chartKind||'All';state.fold=s.fold||{};migrate()}}catch(e){}
   }
-  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){toast('Storage full. Remove some photos.');return false}}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){toast('Browser storage is full. Free some space and try again.');return false}}
 
   function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove('show')},1800)}
 
   /* effective numbers for an entry */
   function calc(it){
     var r=+it.rate||0,p=+it.price||0,y=+it.yards||0;
-    if(it.type==='Field')return {rate:r,total:(+it.acres||0)*r,yld:0,land:0};
+    if(it.type==='Field')return {rate:r,total:(+it.acres||0)*r,yld:0,land:0,cons:0,psf:0};
     if(it.type==='Flat'){
+      var ind=it.kind==='Individual';
       var total=p||(y&&r?y*r:0);
-      var land=(+it.uds>0&&r>0)?(+it.uds)*r:0;
+      var land=ind?(y&&r?y*r:0):((+it.uds>0&&r>0)?(+it.uds)*r:0);
+      var bu=+it.builtup||0;
       var yld=(+it.rent>0&&total>0)?(+it.rent*12)/total*100:0;
-      return {rate:(y&&total?total/y:0),total:total,yld:yld,land:land};
+      return {rate:(y&&total?total/y:0),total:total,yld:yld,land:land,
+        cons:(ind&&land&&total>land?total-land:0),psf:(ind&&bu&&total?total/bu:0)};
     }
-    return {rate:r,total:(y&&r?y*r:0),yld:0,land:0};
+    return {rate:r,total:(y&&r?y*r:0),yld:0,land:0,cons:0,psf:0};
   }
 
   /* form */
-  function setType(t){
-    form.type=t;
+  function refreshForm(){
+    var t=form.type,flat=t==='Flat',ind=flat&&form.kind==='Individual';
     var bs=$('typeSeg').querySelectorAll('button');
     for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].dataset.type===t);
-    $('priceWrap').hidden=(t!=='Flat');$('rentWrap').hidden=(t!=='Flat');
+    var ks=$('kindSeg').querySelectorAll('button');
+    for(var j=0;j<ks.length;j++)ks[j].classList.toggle('on',ks[j].dataset.kind===form.kind);
+    $('kindSeg').hidden=!flat;
+    $('priceWrap').hidden=!flat;$('rentWrap').hidden=!flat;
     $('yardsWrap').hidden=(t==='Field');$('acresWrap').hidden=(t!=='Field');
-    $('udsWrap').hidden=(t!=='Flat');
-    $('yardsLbl').textContent=t==='Flat'?'Flat area (sq ft)':'Yards (sq yd)';
-    $('yards').placeholder=t==='Flat'?'1250':'200';
-    $('rateLbl').textContent=t==='Field'?'Price per acre (₹)':t==='Flat'?'Land rate per sq yd (₹, optional)':'Rate per sq yd (₹)';
+    $('udsWrap').hidden=!(flat&&!ind);$('builtWrap').hidden=!ind;
+    $('yardsLbl').textContent=ind?'Land area (sq yd)':flat?'Flat area (sq ft)':'Yards (sq yd)';
+    $('yards').placeholder=flat&&!ind?'1250':'200';
+    $('priceLbl').textContent=ind?'House price (₹)':'Flat price (₹)';
+    $('rateLbl').textContent=t==='Field'?'Price per acre (₹)':flat?'Land rate per sq yd (₹, optional)':'Rate per sq yd (₹)';
     liveCalc();
   }
+  function setType(t){form.type=t;refreshForm()}
+  function setKind(k){form.kind=k;refreshForm()}
   function readForm(){
-    return {type:form.type,place:$('place').value.trim(),month:$('month').value,
-      yards:form.type==='Field'?0:num($('yards').value),uds:form.type==='Flat'?num($('uds').value):0,acres:form.type==='Field'?num($('acres').value):0,rate:num($('rate').value),price:form.type==='Flat'?num($('price').value):0,rent:form.type==='Flat'?num($('rent').value):0,notes:$('notes').value.trim(),images:form.images.slice()};
+    var t=form.type,flat=t==='Flat',ind=flat&&form.kind==='Individual';
+    var it={type:t,place:$('place').value.trim(),month:$('month').value,
+      yards:t==='Field'?0:num($('yards').value),uds:(flat&&!ind)?num($('uds').value):0,builtup:ind?num($('built').value):0,
+      acres:t==='Field'?num($('acres').value):0,rate:num($('rate').value),price:flat?num($('price').value):0,rent:flat?num($('rent').value):0,
+      notes:$('notes').value.trim(),images:form.images.slice()};
+    if(flat)it.kind=form.kind;
+    return it;
   }
   function liveCalc(){
+    disarmDup();
     var it=readForm(),c=calc(it),out=[];
-    if(it.type==='Flat'){
+    if(it.type==='Flat'&&it.kind==='Individual'){
+      if(c.rate)out.push('Price per sq yd (land): <b>'+rs(c.rate)+'</b>');
+      if(c.psf)out.push('Per built-up sq ft: <b>'+rs(c.psf)+'</b>');
+      if(c.land)out.push('Land price: <b>'+rs(c.land)+'</b>'+(c.total?' ('+(c.land/c.total*100).toFixed(1)+'% of price)':''));
+      if(c.cons)out.push('Construction value: <b>'+rs(c.cons)+'</b>');
+      if(c.yld)out.push('Rental yield: <b>'+c.yld.toFixed(2)+'%</b> a year');
+    }else if(it.type==='Flat'){
       if(c.rate)out.push('Price per sq ft: <b>'+rs(c.rate)+'</b>');
       if(c.land)out.push('Land price: <b>'+rs(c.land)+'</b>'+(c.total?' ('+(c.land/c.total*100).toFixed(1)+'% of price)':''));
       if(c.yld)out.push('Rental yield: <b>'+c.yld.toFixed(2)+'%</b> a year');
@@ -252,7 +301,7 @@ input[type=month]{color-scheme:dark}
   }
   function resetForm(){
     form.editId=null;form.images=[];renderFormImgs();
-    $('place').value='';$('yards').value='';$('uds').value='';$('rate').value='';$('price').value='';$('rent').value='';$('acres').value='';$('notes').value='';
+    $('place').value='';$('yards').value='';$('uds').value='';$('rate').value='';$('price').value='';$('rent').value='';$('acres').value='';$('built').value='';$('notes').value='';
     $('formTitle').textContent='Add a rate';
     $('save').textContent='Save rate';
     $('cancel').hidden=true;$('err').textContent='';
@@ -260,12 +309,28 @@ input[type=month]{color-scheme:dark}
     $('month').value=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2);
     liveCalc();
   }
+  function sig(x){
+    return [segOf(x),(x.place||'').trim().toLowerCase(),x.month,+x.yards||0,+x.acres||0,+x.rate||0,+x.price||0,+x.uds||0,+x.builtup||0,+x.rent||0].join('|');
+  }
+  function disarmDup(){
+    if(!form.dup)return;
+    form.dup=false;$('err').textContent='';
+    $('save').textContent=form.editId?'Update rate':'Save rate';
+  }
   function submit(){
     var it=readForm(),c=calc(it);
     if(!it.place){$('err').textContent='Enter the place.';return}
     if(!it.month){$('err').textContent='Pick the month and year.';return}
-    if(it.type==='Field'?!it.acres:!it.yards){$('err').textContent=it.type==='Field'?'Enter the number of acres.':it.type==='Flat'?'Enter the area in sq ft.':'Enter the yards.';return}
-    if(it.type==='Flat'?!it.price:!c.rate){$('err').textContent=it.type==='Flat'?'Enter the flat price.':it.type==='Field'?'Enter the price per acre.':'Enter the rate per sq yd.';return}
+    if(it.type==='Field'?!it.acres:!it.yards){$('err').textContent=it.type==='Field'?'Enter the number of acres.':it.type==='Flat'?(it.kind==='Individual'?'Enter the land area in sq yd.':'Enter the area in sq ft.'):'Enter the yards.';return}
+    if(it.type==='Flat'?!it.price:!c.rate){$('err').textContent=it.type==='Flat'?(it.kind==='Individual'?'Enter the house price.':'Enter the flat price.'):it.type==='Field'?'Enter the price per acre.':'Enter the rate per sq yd.';return}
+    var sg=sig(it),same=state.items.filter(function(x){return x.id!==form.editId&&sig(x)===sg})[0];
+    if(same&&!form.dup){
+      form.dup=true;
+      $('err').textContent='This entry already exists ('+segOf(same)+' · '+same.place+' · '+monthLabel(same.month)+'). Tap again to add it anyway, or change a detail.';
+      $('save').textContent='Add duplicate anyway';
+      return;
+    }
+    form.dup=false;
     $('err').textContent='';
     var prev=state.items.slice(),wasEdit=!!form.editId;
     if(wasEdit){
@@ -280,16 +345,18 @@ input[type=month]{color-scheme:dark}
   }
   function startEdit(id){
     var it=state.items.filter(function(x){return x.id===id})[0];if(!it)return;
-    form.editId=id;setType(it.type);
+    form.editId=id;form.kind=it.kind==='Individual'?'Individual':'Flats';setType(it.type);
     $('place').value=it.place;$('month').value=it.month;
-    $('yards').value=it.yards||'';$('uds').value=it.uds||'';$('rate').value=it.rate||'';$('price').value=it.price||(it.type==='Flat'&&calc(it).total?calc(it).total:'');$('rent').value=it.rent||'';$('acres').value=it.acres||'';$('notes').value=it.notes||'';
+    $('yards').value=it.yards||'';$('built').value=it.builtup||'';$('uds').value=it.uds||'';$('rate').value=it.rate||'';$('price').value=it.price||(it.type==='Flat'&&calc(it).total?calc(it).total:'');$('rent').value=it.rent||'';$('acres').value=it.acres||'';$('notes').value=it.notes||'';
     form.images=(it.images||[]).slice();renderFormImgs();
     $('formTitle').textContent='Edit rate';$('save').textContent='Update rate';$('cancel').hidden=false;
     liveCalc();window.scrollTo({top:0,behavior:'smooth'});
   }
   function del(id,btn){
     if(armId===id){
+      var gone=state.items.filter(function(x){return x.id===id})[0];
       state.items=state.items.filter(function(x){return x.id!==id});
+      if(gone&&DB)(gone.images||[]).forEach(function(v){if(!isData(v))idbDel(v)});
       armId=null;clearTimeout(armTimer);
       if(form.editId===id)resetForm();
       save();renderAll();toast('Deleted');return;
@@ -300,33 +367,49 @@ input[type=month]{color-scheme:dark}
   }
 
   /* metrics */
-  function filtered(){return state.items.filter(function(x){return state.filter==='All'||x.type===state.filter})}
+  function filtered(){
+    return state.items.filter(function(x){
+      if(state.filter!=='All'&&x.type!==state.filter)return false;
+      if(state.filter==='Flat'&&state.flatKind!=='All'&&segOf(x)!==state.flatKind)return false;
+      return true;
+    });
+  }
 
   function renderSummary(){
-    var items=filtered(),rt=state.filter==='All'?'Plot':state.filter;
-    var rates=items.filter(function(x){return x.type===rt}).map(function(x){return calc(x).rate}).filter(Boolean);
+    var items=filtered(),f=state.filter;
+    var tgt=f==='All'?'Plot':f==='Flat'?(state.flatKind==='Individual'?'Individual':'Flats'):f;
+    var rates=items.filter(function(x){return segOf(x)===tgt}).map(function(x){return calc(x).rate}).filter(Boolean);
     var places={};items.forEach(function(x){places[x.place.toLowerCase()]=1});
     var avg=rates.length?rates.reduce(function(a,b){return a+b},0)/rates.length:0;
+    var lbl=tgt==='Field'?'Avg price / acre':tgt==='Flats'?'Avg flat rate / sq ft':tgt==='Individual'?'Avg house rate / sq yd':f==='All'?'Avg plot rate / sq yd':'Avg rate / sq yd';
     $('sum').innerHTML=
       '<div><b>'+items.length+'</b><span>Entries</span></div>'+
       '<div><b>'+Object.keys(places).length+'</b><span>Areas</span></div>'+
-      '<div><b>'+(avg?rs(avg):'-')+'</b><span>'+(rt==='Field'?'Avg price / acre':rt==='Flat'?'Avg flat rate / sq ft':state.filter==='All'?'Avg plot rate / sq yd':'Avg rate / sq yd')+'</span></div>';
+      '<div><b>'+(avg?rs(avg):'-')+'</b><span>'+lbl+'</span></div>';
   }
 
   function yieldHtml(t,arr){
-    if(t!=='Flat')return '';
+    if(t!=='Flats'&&t!=='Individual')return '';
     var ys=[],rents=[];
     arr.forEach(function(x){var c=calc(x);if(c.yld){ys.push(c.yld);rents.push(+x.rent)}});
     if(!ys.length)return '';
     var sum=function(a){return a.reduce(function(p,q){return p+q},0)};
     return '<div class="trend">Rental yield: avg <b>'+(sum(ys)/ys.length).toFixed(2)+'%</b> · best '+Math.max.apply(null,ys).toFixed(2)+'% · avg rent '+rs(sum(rents)/rents.length)+'/mo ('+ys.length+(ys.length===1?' entry':' entries')+')</div>';
   }
+  function stat3(a){
+    return 'avg <b>'+rs(a.reduce(function(p,q){return p+q},0)/a.length)+'</b> · lowest '+rs(Math.min.apply(null,a))+' · highest '+rs(Math.max.apply(null,a));
+  }
   function landHtml(t,arr){
-    if(t!=='Flat')return '';
-    var ls=[];arr.forEach(function(x){var c=calc(x);if(c.land)ls.push(c.land)});
-    if(!ls.length)return '';
-    var a=ls.reduce(function(p,q){return p+q},0)/ls.length;
-    return '<div class="trend">Land price (UDS × rate): avg <b>'+rs(a)+'</b> · lowest '+rs(Math.min.apply(null,ls))+' · highest '+rs(Math.max.apply(null,ls))+'</div>';
+    var ls=[],cs=[],ps=[];
+    arr.forEach(function(x){var c=calc(x);if(c.land)ls.push(c.land);if(c.cons)cs.push(c.cons);if(c.psf)ps.push(c.psf)});
+    var h='';
+    if(t==='Flats'&&ls.length)h+='<div class="trend">Land price (UDS × rate): '+stat3(ls)+'</div>';
+    if(t==='Individual'){
+      if(ls.length)h+='<div class="trend">Land price (area × land rate): '+stat3(ls)+'</div>';
+      if(cs.length)h+='<div class="trend">Construction value: '+stat3(cs)+'</div>';
+      if(ps.length)h+='<div class="trend">Price per built-up sq ft: '+stat3(ps)+'</div>';
+    }
+    return h;
   }
   var openSeg={};
   function renderAreas(){
@@ -334,14 +417,14 @@ input[type=month]{color-scheme:dark}
     items.forEach(function(x){
       var pk=x.place.toLowerCase();
       var g=groups[pk]||(groups[pk]={name:x.place,segs:{}});
-      (g.segs[x.type]||(g.segs[x.type]=[])).push(x);
+      (g.segs[segOf(x)]||(g.segs[segOf(x)]=[])).push(x);
     });
     var names=Object.keys(groups).sort(function(a,b){return groups[a].name.localeCompare(groups[b].name)});
     if(!names.length){$('areas').innerHTML='<div class="empty">Add a rate to see area-wise metrics.</div>';return}
     var h='';
     names.forEach(function(k){
       var g=groups[k];
-      ['Plot','Flat','Field'].forEach(function(t){
+      ['Plot','Flats','Individual','Field'].forEach(function(t){
         var arr=g.segs[t];if(!arr)return;
         var rows=arr.map(function(x){return {m:x.month,r:calc(x).rate}}).filter(function(x){return x.r});
         if(!rows.length)return;
@@ -375,14 +458,16 @@ input[type=month]{color-scheme:dark}
     var items=filtered().slice().sort(function(a,b){return a.month<b.month?1:a.month>b.month?-1:0});
     if(!items.length){$('list').innerHTML='<div class="empty">No rates yet. Add your first one above.</div>';return}
     $('list').innerHTML=items.map(function(x){
-      var c=calc(x);
-      return '<div class="item"><div class="l"><div class="t"><span class="tag '+x.type+'">'+x.type+'</span> '+esc(x.place)+'</div>'+
-        '<div class="d">'+monthLabel(x.month)+' · '+areaTxt(x)+(x.type==='Flat'&&x.price?' · Flat '+rs(x.price):'')+(x.type==='Flat'&&x.uds?' · UDS '+inr(x.uds)+' sq yd':'')+(x.type==='Flat'&&x.rent?' · Rent '+rs(x.rent)+'/mo':'')+'</div>'+(x.notes?'<div class="note">'+esc(x.notes)+'</div>':'')+'</div>'+
-        '<div class="r"><b>'+rs(c.rate)+'</b>'+'/'+unitName(x.type)+'<div class="d">Total '+(c.total?rs(c.total):'-')+'</div>'+
+      var c=calc(x),sg=segOf(x),flat=x.type==='Flat';
+      return '<div class="item"><div class="l"><div class="t"><span class="tag '+sg+'">'+sg+'</span> '+esc(x.place)+'</div>'+
+        '<div class="d">'+monthLabel(x.month)+' · '+areaTxt(x)+(flat&&x.price?' · '+(sg==='Individual'?'House ':'Flat ')+rs(x.price):'')+(sg==='Flats'&&x.uds?' · UDS '+inr(x.uds)+' sq yd':'')+(flat&&x.rent?' · Rent '+rs(x.rent)+'/mo':'')+'</div>'+(x.notes?'<div class="note">'+esc(x.notes)+'</div>':'')+'</div>'+
+        '<div class="r"><b>'+rs(c.rate)+'</b>'+'/'+unitName(sg)+'<div class="d">Total '+(c.total?rs(c.total):'-')+'</div>'+
+        (c.psf?'<div class="d">'+rs(c.psf)+'/sq ft built-up</div>':'')+
         (c.land?'<div class="d">Land <b>'+rs(c.land)+'</b></div>':'')+
+        (c.cons?'<div class="d">Construction '+rs(c.cons)+'</div>':'')+
         (c.yld?'<div class="d">Yield <b>'+c.yld.toFixed(2)+'%</b></div>':'')+
         thumbsHtml(x.images||[],x.id,false)+
-        '<div class="acts"><button class="sm" data-act="edit" data-id="'+x.id+'">Edit</button><button class="sm del" data-act="del" data-id="'+x.id+'">Delete</button></div></div></div>';
+        '<div class="acts">'+(sg==='Flats'?'<button class="sm" data-act="move" data-id="'+x.id+'">→ Individual</button>':'')+'<button class="sm" data-act="edit" data-id="'+x.id+'">Edit</button><button class="sm del" data-act="del" data-id="'+x.id+'">Delete</button></div></div></div>';
     }).join('');
   }
 
@@ -395,7 +480,93 @@ input[type=month]{color-scheme:dark}
   function renderAll(){
     var cs=$('chips').querySelectorAll('.chip');
     for(var i=0;i<cs.length;i++)cs[i].classList.toggle('on',cs[i].dataset.f===state.filter);
+    $('fsub').hidden=(state.filter!=='Flat');
+    var fs=$('fsub').querySelectorAll('.chip');
+    for(var j=0;j<fs.length;j++)fs[j].classList.toggle('on',fs[j].dataset.k===state.flatKind);
     renderSummary();renderAreas();renderList();renderPlaces();renderChart();
+    applyFold();
+    $('listTitle').textContent='All entries · '+filtered().length;
+  }
+  function applyFold(){
+    [['areas','cardAreas'],['list','cardList']].forEach(function(p){
+      var f=!!state.fold[p[0]];
+      $(p[1]).classList.toggle('fold',f);
+      $(p[1]).querySelector('.sec-h').setAttribute('aria-expanded',!f);
+    });
+  }
+
+  /* photo store: photos live in IndexedDB (large quota); the entries in localStorage keep only photo ids.
+     Photos saved by older versions (data: URLs inside localStorage) are moved over automatically. */
+  var DB=null,imgURL={},PIXEL='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  function newImgId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+  function isData(v){return typeof v==='string'&&v.indexOf('data:')===0}
+  function imgSrc(v){return isData(v)?v:(imgURL[v]||PIXEL)}
+  function idbOpen(){
+    return new Promise(function(res){
+      try{
+        var r=indexedDB.open('flat_plot_rates_img',1);
+        r.onupgradeneeded=function(){r.result.createObjectStore('img')};
+        r.onsuccess=function(){res(r.result)};
+        r.onerror=function(){res(null)};
+      }catch(e){res(null)}
+    });
+  }
+  function idbPut(id,blob){
+    return new Promise(function(res,rej){
+      var tx=DB.transaction('img','readwrite');tx.objectStore('img').put(blob,id);
+      tx.oncomplete=function(){res()};tx.onerror=tx.onabort=function(){rej(tx.error)};
+    });
+  }
+  function idbDel(id){
+    try{var tx=DB.transaction('img','readwrite');tx.objectStore('img').delete(id)}catch(e){}
+    if(imgURL[id]){try{URL.revokeObjectURL(imgURL[id])}catch(e){}delete imgURL[id]}
+  }
+  function idbAll(){
+    return new Promise(function(res){
+      var out={};
+      try{
+        var cur=DB.transaction('img').objectStore('img').openCursor();
+        cur.onsuccess=function(){var c=cur.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};
+        cur.onerror=function(){res(out)};
+      }catch(e){res(out)}
+    });
+  }
+  function dataToBlob(u){
+    var p=u.split(','),m=/data:([^;,]+)/.exec(p[0]),bin=atob(p[1]),a=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    return new Blob([a],{type:m?m[1]:'image/jpeg'});
+  }
+  function blobToData(b){
+    return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(fr.result)};fr.onerror=rej;fr.readAsDataURL(b)});
+  }
+  function storeImg(blob){
+    if(!DB)return blobToData(blob);
+    var id=newImgId();
+    return idbPut(id,blob).then(function(){imgURL[id]=URL.createObjectURL(blob);return id});
+  }
+  function usedIds(){
+    var u={};state.items.forEach(function(x){(x.images||[]).forEach(function(v){if(!isData(v))u[v]=1})});
+    form.images.forEach(function(v){if(!isData(v))u[v]=1});
+    return u;
+  }
+  function initImages(){
+    return idbOpen().then(function(db){
+      DB=db;if(!DB)return;
+      var jobs=[],moved=false;
+      state.items.forEach(function(x){
+        (x.images||[]).forEach(function(v,i){
+          if(!isData(v))return;
+          var id=newImgId();
+          jobs.push(idbPut(id,dataToBlob(v)).then(function(){x.images[i]=id;moved=true}).catch(function(){}));
+        });
+      });
+      return Promise.all(jobs).then(function(){if(moved)save();return idbAll()}).then(function(all){
+        var used=usedIds();
+        Object.keys(all).forEach(function(k){
+          if(used[k])imgURL[k]=URL.createObjectURL(all[k]);else idbDel(k);
+        });
+      });
+    }).catch(function(){});
   }
 
   /* images */
@@ -403,7 +574,7 @@ input[type=month]{color-scheme:dark}
     if(!imgs.length)return '';
     var inner=imgs.map(function(src,i){
       return '<div class="th" '+(removable?'':'data-act="view" data-id="'+id+'" data-i="'+i+'"')+'>'+
-        '<img src="'+src+'" alt="Photo '+(i+1)+'" '+(removable?'data-act="view-form" data-i="'+i+'"':'')+'>'+
+        '<img src="'+imgSrc(src)+'" alt="Photo '+(i+1)+'" '+(removable?'data-act="view-form" data-i="'+i+'"':'')+'>'+
         (removable?'<button class="x" type="button" data-act="rm-img" data-i="'+i+'" aria-label="Remove photo">×</button>':'')+'</div>';
     }).join('');
     return removable?inner:'<div class="thumbs">'+inner+'</div>';
@@ -420,7 +591,7 @@ input[type=month]{color-scheme:dark}
           var M=1000,w=im.width,h=im.height,k=Math.min(1,M/Math.max(w,h));
           var c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
           c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-          res(c.toDataURL('image/jpeg',0.7));
+          c.toBlob(function(b){b?res(b):rej(new Error('encode'))},'image/jpeg',0.7);
         };
         im.src=fr.result;
       };
@@ -429,7 +600,7 @@ input[type=month]{color-scheme:dark}
   }
   function addFiles(files){
     var list=Array.prototype.slice.call(files);
-    Promise.all(list.map(function(f){return shrink(f).catch(function(){return null})})).then(function(arr){
+    Promise.all(list.map(function(f){return shrink(f).then(storeImg).catch(function(){return null})})).then(function(arr){
       var ok=arr.filter(Boolean);
       if(ok.length<list.length)toast('Some files could not be read');
       form.images=form.images.concat(ok);renderFormImgs();
@@ -448,25 +619,34 @@ input[type=month]{color-scheme:dark}
     var p=Math.pow(10,Math.floor(Math.log(v)/Math.LN10)),m=v/p;
     return (m<=1?1:m<=2?2:m<=5?5:10)*p;
   }
-  var COL={Plot:'var(--mint)',Flat:'var(--coral)',Field:'#e8d58f'};
+  var COL={Plot:'var(--mint)',Flats:'var(--coral)',Individual:'#c9b6ff',Field:'#e8d58f'};
+  function chartIds(cf,ck){
+    if(cf==='All')return ['Plot','Flats','Individual','Field'];
+    if(cf==='Flat')return ck==='Flats'?['Flats']:ck==='Individual'?['Individual']:['Flats','Individual'];
+    return [cf];
+  }
   function renderChart(){
-    var cf=state.chartFilter||'All';
+    var cf=state.chartFilter||'All',ck=state.chartKind||'All';
     var cs=$('cchips').querySelectorAll('.chip');
     for(var i=0;i<cs.length;i++)cs[i].classList.toggle('on',cs[i].dataset.c===cf);
-    var types=cf==='All'?['Plot','Flat','Field']:[cf];
-    var map={};
+    $('csub').hidden=(cf!=='Flat');
+    var ss=$('csub').querySelectorAll('.chip');
+    for(var q=0;q<ss.length;q++)ss[q].classList.toggle('on',ss[q].dataset.k===ck);
+    var ids=chartIds(cf,ck),map={};
     state.items.forEach(function(x){
-      if(types.indexOf(x.type)<0)return;
+      var sid=segOf(x);if(ids.indexOf(sid)<0)return;
       var r=calc(x).rate;if(!r)return;
-      if(cf==='All'&&x.type==='Plot')r=r/9;
       var k=x.place.toLowerCase(),g=map[k]||(map[k]={name:x.place});
-      if(g[x.type]===undefined||r<g[x.type])g[x.type]=r;
+      if(g[sid]===undefined||r<g[sid])g[sid]=r;
     });
     var places=Object.keys(map).map(function(k){return map[k]});
     if(!places.length){$('chart').innerHTML='<div class="empty">No rates to plot yet.</div>';$('legend').innerHTML='';return}
-    if(cf==='All')places.sort(function(a,b){return a.name.localeCompare(b.name)});
-    else places.sort(function(a,b){return a[cf]-b[cf]});
-    var series=types.filter(function(t){return places.some(function(p){return p[t]!==undefined})});
+    var series=ids.filter(function(t){return places.some(function(p){return p[t]!==undefined})});
+    /* Flats are per sq ft, Plot and Individual per sq yd: bring them to sq ft when drawn together */
+    var mixed=series.indexOf('Flats')>-1&&(series.indexOf('Plot')>-1||series.indexOf('Individual')>-1);
+    if(mixed)places.forEach(function(p){['Plot','Individual'].forEach(function(s){if(p[s]!==undefined)p[s]=p[s]/9})});
+    if(series.length===1)places.sort(function(a,b){return a[series[0]]-b[series[0]]});
+    else places.sort(function(a,b){return a.name.localeCompare(b.name)});
     var hasField=series.indexOf('Field')>-1,hasOther=series.some(function(t){return t!=='Field'});
     var right=hasField&&hasOther;
     function axisOf(t){return right&&t==='Field'?'R':'L'}
@@ -501,7 +681,7 @@ input[type=month]{color-scheme:dark}
       g+='<path d="'+d+'" fill="none" stroke-width="2" style="stroke:'+COL[t]+'"/>';
       places.forEach(function(p,i){
         if(p[t]===undefined)return;
-        var cx=X(i),cy=Y(p[t],ax),below=(t==='Flat'&&cf==='All');
+        var cx=X(i),cy=Y(p[t],ax),below=(t==='Flats'&&series.length>1);
         g+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="4.5" style="fill:'+COL[t]+';stroke:var(--card)" stroke-width="1.5"/>';
         g+='<text x="'+cx.toFixed(1)+'" y="'+(below?cy+18:cy-10).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--text);stroke:var(--card);stroke-width:3px;paint-order:stroke">'+amt(p[t])+'</text>';
       });
@@ -509,22 +689,27 @@ input[type=month]{color-scheme:dark}
     $('chart').innerHTML='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Lowest rate by place">'+g+'</svg>';
     var lg='';
     series.forEach(function(t){
-      lg+='<span><i style="background:'+COL[t]+'"></i>'+t+' (₹ per '+(t==='Field'?'acre':(t==='Flat'||cf==='All')?'sq ft':'sq yd')+(cf==='All'&&t==='Plot'?', converted from sq yd':'')+(right&&t==='Field'?', right axis':'')+')</span>';
+      var conv=mixed&&(t==='Plot'||t==='Individual');
+      var unit=t==='Field'?'acre':(t==='Flats'||conv)?'sq ft':'sq yd';
+      lg+='<span><i style="background:'+COL[t]+'"></i>'+t+' (₹ per '+unit+(conv?', converted from sq yd':'')+(right&&t==='Field'?', right axis':'')+')</span>';
     });
     $('legend').innerHTML=lg;
   }
 
   /* events */
+  $('kindSeg').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setKind(b.dataset.kind)});
+  $('fsub').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;state.flatKind=b.dataset.k;save();renderAll()});
+  $('csub').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;state.chartKind=b.dataset.k;save();renderChart()});
   $('typeSeg').addEventListener('click',function(e){var b=e.target.closest('button');if(b)setType(b.dataset.type)});
   $('chips').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;state.filter=b.dataset.f;save();renderAll()});
-  ['yards','uds','acres','rate','price','rent','place','month'].forEach(function(id){$(id).addEventListener('input',liveCalc)});
+  ['yards','built','uds','acres','rate','price','rent','place','month'].forEach(function(id){$(id).addEventListener('input',liveCalc)});
   $('addImg').addEventListener('click',function(){$('imgInput').click()});
   $('imgInput').addEventListener('change',function(e){if(e.target.files.length)addFiles(e.target.files);e.target.value=''});
   $('formImgs').addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     var i=+b.dataset.i;
     if(b.dataset.act==='rm-img'){form.images.splice(i,1);renderFormImgs()}
-    else if(b.dataset.act==='view-form')showImg(form.images[i]);
+    else if(b.dataset.act==='view-form')showImg(imgSrc(form.images[i]));
   });
   $('lb').addEventListener('click',function(){this.classList.remove('show')});
   $('cchips').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;state.chartFilter=b.dataset.c;save();renderChart()});
@@ -535,19 +720,28 @@ input[type=month]{color-scheme:dark}
     box.classList.toggle('open',on);b.setAttribute('aria-expanded',on);
     if(on)openSeg[k]=1;else delete openSeg[k];
   });
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('[data-sec]');if(!b)return;
+    var k=b.dataset.sec;state.fold[k]=!state.fold[k];save();applyFold();
+  });
   $('save').addEventListener('click',submit);
   $('cancel').addEventListener('click',function(){resetForm();toast('Edit cancelled')});
   $('list').addEventListener('click',function(e){
     var b=e.target.closest('[data-act]');if(!b)return;
     if(b.dataset.act==='edit')startEdit(b.dataset.id);
     else if(b.dataset.act==='del')del(b.dataset.id,b);
+    else if(b.dataset.act==='move'){
+      var m=state.items.filter(function(x){return x.id===b.dataset.id})[0];
+      if(m){m.kind='Individual';if(save()){toast('Moved to Individual');renderAll()}else m.kind='Flats'}
+    }
     else if(b.dataset.act==='view'){
       var it=state.items.filter(function(x){return x.id===b.dataset.id})[0];
-      if(it&&it.images)showImg(it.images[+b.dataset.i]);
+      if(it&&it.images)showImg(imgSrc(it.images[+b.dataset.i]));
     }
   });
 
   load();resetForm();renderAll();
+  initImages().then(function(){renderAll();renderFormImgs()});
 })();
 </script>
 </body>

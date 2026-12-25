@@ -264,6 +264,8 @@
   <div id="ovTag"></div>
   <div class="group-label">Pending by date</div>
   <div id="ovDate"></div>
+  <div class="group-label">Completed by month</div>
+  <div id="ovDone"></div>
 </div>
 
 <div id="toast"></div>
@@ -453,6 +455,7 @@
             (t.repeat ? '<span class="badge-remind">🔁 '+t.repeat+'</span>' : '')+
             (t.tag ? '<span class="badge-tag">'+esc(t.tag)+'</span>' : '')+
             (showDate ? '<span class="badge-time">'+formatDateLabel(dk)+'</span>' : '')+
+            (t.origDate && t.origDate !== dk ? '<span class="badge-time">↩ from '+formatDateLabel(t.origDate)+'</span>' : '')+
           '</div>'+
           (t.nextItems||[]).map(function(x,i){ return '<label class="nx'+(x.done?' done':'')+'"><input type="checkbox" data-action="nxToggle" data-id="'+t.id+'" data-i="'+i+'"'+(x.done?' checked':'')+'><span>'+esc(x.text)+'</span></label>'; }).join("")+
           (t.notes ? '<div class="task-notes">'+esc(t.notes)+'</div>' : '')+
@@ -545,7 +548,7 @@
       var updated = {
         id: editingId, title:title, time:taskTime.value, priority:taskPriority.value,
         notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, nextItems:buildItems(existing), tag:taskTag.value,
-        repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : ""
+        repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : "", origDate: existing ? existing.origDate : ""
       };
       setTasksForDate(editingDate, srcArr.filter(function(t){ return t.id !== editingId; }));
       var destArr = getTasksForDate(targetDate).slice();
@@ -607,7 +610,7 @@
         if(cur.done && !cur.nextId){
           var nd = nextOccurrence(rowDate, cur.repeat), nid = uid();
           var dest = getTasksForDate(nd).slice();
-          dest.push(Object.assign({}, cur, { id:nid, done:false, nextId:"", nextDate:"", nextItems:(cur.nextItems||[]).map(function(x){ return { text:x.text, done:false }; }) }));
+          dest.push(Object.assign({}, cur, { id:nid, done:false, nextId:"", nextDate:"", origDate:"", nextItems:(cur.nextItems||[]).map(function(x){ return { text:x.text, done:false }; }) }));
           cur.nextId = nid; cur.nextDate = nd;
           setTasksForDate(rowDate, tasks);
           setTasksForDate(nd, dest);
@@ -789,6 +792,7 @@
   // ---- Pending overview (collapsible) ----
   var ovTag = document.getElementById("ovTag");
   var ovDate = document.getElementById("ovDate");
+  var ovDone = document.getElementById("ovDone");
   function allPending(){
     var out = [];
     Object.keys(state.days).sort().forEach(function(dk){
@@ -821,12 +825,51 @@
     ovDate.innerHTML = dates.map(function(dk){
       return groupHtml("date:"+dk, formatDateLabel(dk) + (dk===ts ? " · Today" : dk<ts ? " · Overdue" : ""), byDate[dk], false, dk<ts);
     }).join("") || empty;
+    var doneBy = {}, months = [];
+    Object.keys(state.days).sort().reverse().forEach(function(dk){
+      state.days[dk].forEach(function(t){
+        if(!t.done || (PRI[state.sort] !== undefined && t.priority !== state.sort)) return;
+        var mk = dk.slice(0,7);
+        if(!doneBy[mk]){ doneBy[mk] = []; months.push(mk); }
+        doneBy[mk].push({ t:t, dk:dk });
+      });
+    });
+    ovDone.innerHTML = months.map(function(mk){
+      var pr = mk.split("-");
+      return groupHtml("done:"+mk, MONTHS[+pr[1]-1] + " " + pr[0], doneBy[mk], true, false);
+    }).join("") || '<div class="ov-empty">No completed tasks yet</div>';
   }
   function ovClick(e){
     var b = e.target.closest('[data-action="toggleGroup"]'); if(!b) return;
     var k = b.getAttribute("data-key"); state.open[k] = !state.open[k]; saveState(); renderExtras();
   }
-  [ovTag, ovDate].forEach(function(el){ el.addEventListener("click", ovClick); el.addEventListener("click", handleAction); });
+  [ovTag, ovDate, ovDone].forEach(function(el){ el.addEventListener("click", ovClick); el.addEventListener("click", handleAction); });
+
+  // ---- Month rollover: pending tasks from earlier months move to the 1st of this month ----
+  function rolloverMonth(){
+    var now = todayStr(), mk = now.slice(0,7), first = mk + "-01";
+    if(state.rolledMonth === mk) return 0;
+    var moved = [];
+    Object.keys(state.days).forEach(function(dk){
+      if(dk >= first) return;
+      var stay = [];
+      state.days[dk].forEach(function(t){
+        if(t.done){ stay.push(t); return; }
+        if(!t.origDate) t.origDate = dk;
+        moved.push(t);
+      });
+      if(stay.length) state.days[dk] = stay; else delete state.days[dk];
+    });
+    if(moved.length) state.days[first] = (state.days[first] || []).concat(moved);
+    state.rolledMonth = mk; saveState();
+    return moved.length;
+  }
+  function movedToast(n){ showToast("Moved " + n + " pending task" + (n>1?"s":"") + " to this month"); }
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) return;
+    var n = rolloverMonth();
+    if(n){ renderAll(); movedToast(n); }
+  });
 
   // ---- Next-action checklist, search, sort ----
   var PRI = { high:0, medium:1, low:2 };
@@ -874,6 +917,7 @@
 
   calBuild();
   renderTags();
+  var movedN = rolloverMonth();
   scheduleReminders();
   state.activeDate = todayStr();
   taskDate.value = state.activeDate;
@@ -882,6 +926,7 @@
     var el = calStrip.querySelector('[data-date="'+state.activeDate+'"]');
     if(el) el.scrollIntoView({ inline:"center", block:"nearest" });
   }, 50);
+  if(movedN) movedToast(movedN);
 })();
 </script>
 </body>
