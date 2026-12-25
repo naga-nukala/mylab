@@ -106,7 +106,7 @@
   .group-label{font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;margin:16px 4px 8px;}
 
   .task-row{
-    display:flex;align-items:flex-start;gap:10px;
+    display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;
     background:var(--card);border:1px solid var(--border);
     border-radius:14px;padding:12px;margin-bottom:8px;
   }
@@ -130,7 +130,8 @@
   .badge-priority.high{background:rgba(255,140,112,0.14);color:var(--coral);}
   .badge-remind{font-size:11px;color:var(--mint);}
   .task-notes{font-size:12px;color:var(--sub);margin-top:4px;word-break:break-word;}
-  .task-actions{display:flex;gap:6px;flex:none;}
+  .task-actions{display:flex;gap:6px;flex:0 0 100%;justify-content:flex-end;margin-top:-2px;}
+  .nx span{flex:1;min-width:0;}
   .task-actions button{
     background:var(--card2);border:1px solid var(--border);color:var(--sub);
     border-radius:8px;width:30px;height:30px;font-size:13px;cursor:pointer;
