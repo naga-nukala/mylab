@@ -57,6 +57,9 @@
   .whatif-result{background:var(--card);border-radius:8px;padding:12px;margin-top:10px;font-size:13px;}
   .whatif-result div{display:flex;justify-content:space-between;padding:3px 0;}
   .whatif-result .good{color:var(--acc);font-weight:700;}
+  .ltv-check-status{display:block;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:12px;font-weight:700;}
+  .ltv-check-status.within{background:rgba(34,197,94,.12);color:var(--acc);}
+  .ltv-check-status.exceeded{background:rgba(239,68,68,.12);color:var(--bad);}
 
   .lump-line{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #334155;}
   .lump-line:last-child{border-bottom:none;}
@@ -202,6 +205,8 @@ let loans = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem
 let selectedType = 'home';
 let editingId = null;
 let openWhatIfId = null;
+let openLtvId = null;
+let ltvCheckRates = {};
 let preChargeCategory = 'home';
 
 function saveLoans(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(loans)); }
@@ -249,9 +254,9 @@ function getBulletInterest(loan){
   const totalDays = (maturity.getTime()-start.getTime())/86400000;
   return { accrued:totalDays>0 ? total*(elapsedDays/totalDays) : 0,total };
 }
-function getGoldLTV(loan,interest){
+function getGoldLTV(loan,interest,rateOverride=loan.bankGoldRate){
   const weight = Number(loan.netGoldWeight) || 0;
-  const ratePerGram = Number(loan.bankGoldRate) || 0;
+  const ratePerGram = Number(rateOverride) || 0;
   const collateralValue = weight*ratePerGram;
   if(collateralValue<=0 || !interest) return null;
   const principal = getOutstanding(loan);
@@ -259,8 +264,22 @@ function getGoldLTV(loan,interest){
     weight,
     ratePerGram,
     collateralValue,
-    currentLTV:((principal+interest.accrued)/collateralValue)*100,
+    maturityDue:principal+interest.total,
     maturityLTV:((principal+interest.total)/collateralValue)*100
+  };
+}
+function getGoldLTVCap(maturityDue){
+  if(maturityDue<=250000) return 85;
+  if(maturityDue<=500000) return 80;
+  return 75;
+}
+function getGoldLTVStatus(maturityLTV,maturityDue){
+  const cap = getGoldLTVCap(maturityDue);
+  const exceeded = maturityLTV>cap;
+  return {
+    cap,
+    exceeded,
+    text:exceeded ? `Exceeds configured ${cap}% cap by ${(maturityLTV-cap).toFixed(2)} percentage points` : `Within configured ${cap}% cap`
   };
 }
 function canRenewGoldLoan(loan){
@@ -611,6 +630,7 @@ function renderLoans(){
     const maturityDate = getMaturityDate(l);
     const bulletInterest = l.kind==='bullet' ? getBulletInterest(l) : null;
     const goldLTV = l.type==='gold' ? getGoldLTV(l,bulletInterest) : null;
+    const savedLtvStatus = goldLTV ? getGoldLTVStatus(goldLTV.maturityLTV,goldLTV.maturityDue) : null;
     const showRenewButton = canRenewGoldLoan(l);
 
     let whatifHtml = '';
@@ -624,6 +644,20 @@ function renderLoans(){
             <div class="field"><label>Refinance rate (%)</label><input type="number" id="wi-rate-${l.id}" value="${l.rate}" oninput="renderWhatIf(${l.id})"></div>
           </div>
           <div id="wi-result-${l.id}"></div>
+        </div>
+      `;
+    }
+    let ltvCalculatorHtml = '';
+    if(l.type==='gold' && openLtvId===l.id){
+      const checkRate = ltvCheckRates[l.id] ?? l.ltvCheckRate ?? l.bankGoldRate ?? '';
+      ltvCalculatorHtml = `
+        <div class="whatif-panel">
+          <div class="whatif-title">⚖ LTV Calculator — ${escapeHtml(l.lender)}</div>
+          <div class="row">
+            <div class="field"><label>Bank Gold Rate for Check (₹/gram)</label><input type="number" id="ltv-rate-${l.id}" min="0" step="0.01" value="${escapeHtml(checkRate)}" placeholder="Enter bank rate" oninput="updateLtvCheckRate(${l.id})"></div>
+          </div>
+          <div class="loan-sub" id="ltv-reference-${l.id}"></div>
+          <div id="ltv-result-${l.id}"></div>
         </div>
       `;
     }
@@ -641,7 +675,7 @@ function renderLoans(){
         <div class="loan-details">
           Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
           ${bulletInterest?`<br>Estimated interest accumulated: ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
-          ${l.type==='gold'?`<br>${goldLTV?`Net Gold Weight: ${goldLTV.weight.toLocaleString('en-IN')} g • Bank Gold Rate: ₹${goldLTV.ratePerGram.toLocaleString('en-IN')}/g • Gold Value: ₹${goldLTV.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}<br>Estimated Current LTV (principal + accrued interest): ${goldLTV.currentLTV.toFixed(2)}%<br>Estimated Maturity LTV (principal + total interest): ${goldLTV.maturityLTV.toFixed(2)}%`:'LTV: Enter valid tenure, net gold weight, and bank gold rate to calculate.'}`:''}
+          ${l.type==='gold'?`<br>${goldLTV?`Net Gold Weight: ${goldLTV.weight.toLocaleString('en-IN')} g • Bank Gold Rate: ₹${goldLTV.ratePerGram.toLocaleString('en-IN')}/g • Gold Value: ₹${goldLTV.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}<br>Estimated Maturity LTV (P + T.I): ${goldLTV.maturityLTV.toFixed(2)}%<span class="ltv-check-status ${savedLtvStatus.exceeded?'exceeded':'within'}">${savedLtvStatus.text}</span>`:'LTV: Enter valid tenure, net gold weight, and bank gold rate to calculate.'}`:''}
         </div>
         <div class="bar"><div class="bar-fill" style="width:${progress.toFixed(1)}%;"></div></div>
         <div class="bar-text"><span>${progress.toFixed(0)}% ${l.kind==='bullet'?'of tenure elapsed':'paid off'}</span><span>Outstanding ₹${out.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
@@ -656,14 +690,64 @@ function renderLoans(){
         `:''}
         <div class="loan-actions">
           <button class="primary" onclick="toggleWhatIf(${l.id})">⚡ What If</button>
+          ${l.type==='gold'?`<button class="primary" onclick="toggleLtvCalculator(${l.id})">⚖ LTV Calculator</button>`:''}
           ${showRenewButton?`<button class="primary" onclick="renewGoldLoan(${l.id})">↻ Renew</button>`:''}
         </div>
         ${whatifHtml}
+        ${ltvCalculatorHtml}
       </div>
     `;
   }).join('');
 
   if(openWhatIfId!==null) renderWhatIf(openWhatIfId);
+  if(openLtvId!==null) renderLtvCalculator(openLtvId);
+}
+
+function toggleLtvCalculator(id){
+  openLtvId = openLtvId===id ? null : id;
+  renderLoans();
+}
+
+function renderLtvCalculator(id){
+  const loan = loans.find(item=>item.id===id);
+  const result = document.getElementById(`ltv-result-${id}`);
+  const input = document.getElementById(`ltv-rate-${id}`);
+  const reference = document.getElementById(`ltv-reference-${id}`);
+  if(!loan || !result || !input || !reference) return;
+  ltvCheckRates[id] = input.value;
+  reference.textContent = loan.ltvCheckRate && loan.ltvCheckDate
+    ? `Last checked rate: ₹${Number(loan.ltvCheckRate).toLocaleString('en-IN')}/g • ${formatLoanDate(loan.ltvCheckDate)}`
+    : 'No previous check saved.';
+  const rate = parseFloat(input.value) || 0;
+  const ltv = getGoldLTV(loan,getBulletInterest(loan),rate);
+  if(!ltv){
+    result.innerHTML = '<div class="whatif-result">Enter a bank gold rate and ensure net gold weight and loan tenure are available to calculate LTV.</div>';
+    return;
+  }
+  const status = getGoldLTVStatus(ltv.maturityLTV,ltv.maturityDue);
+  result.innerHTML = `
+    <div class="whatif-result">
+      <div><span>Estimated maturity amount (P + T.I)</span><span>₹${ltv.maturityDue.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
+      <div><span>Estimated gold value</span><span>₹${ltv.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
+      <div><span>Estimated Maturity LTV</span><span>${ltv.maturityLTV.toFixed(2)}%</span></div>
+      <div><span>Configured maximum</span><span>${status.cap}%</span></div>
+      <span class="ltv-check-status ${status.exceeded?'exceeded':'within'}">${status.text}</span>
+    </div>
+  `;
+}
+
+function updateLtvCheckRate(id){
+  const loan = loans.find(item=>item.id===id);
+  const input = document.getElementById(`ltv-rate-${id}`);
+  if(!loan || !input) return;
+  ltvCheckRates[id] = input.value;
+  const rate = parseFloat(input.value);
+  if(Number.isFinite(rate) && rate>0){
+    loan.ltvCheckRate = rate;
+    loan.ltvCheckDate = todayStr();
+    saveLoans();
+  }
+  renderLtvCalculator(id);
 }
 
 function renewGoldLoan(id){
