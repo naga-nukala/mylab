@@ -171,6 +171,14 @@
   .sort-row{display:flex;align-items:center;gap:6px;margin:14px 4px 0;font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;}
   .sort-row button{background:var(--card);border:1px solid var(--border);color:var(--sub);border-radius:14px;padding:4px 12px;font-size:12px;cursor:pointer;text-transform:none;letter-spacing:0;}
   .sort-row button.on{border-color:var(--mint);color:var(--mint);}
+  .sort-row select{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:4px 10px;font-size:12px;text-transform:none;letter-spacing:0;}
+  .form-row input[type="number"],#effortPanel input[type="number"]{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 8px;font-size:13px;flex:1;min-width:0;}
+  #effortToggle{flex:none;width:40px;background:var(--card2);border:1px solid var(--border);color:var(--mint);border-radius:10px;cursor:pointer;}
+  #effortPanel{display:none;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px;}
+  #effortPanel.open{display:block;}
+  #effortPanel .tag-row{display:flex;gap:8px;}
+  #effortSave{background:var(--mint);color:#0f0f10;border:none;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer;}
+  .effort-line{display:none;margin:-6px 4px 14px;font-size:12px;color:var(--mint);}
   .grp{margin-bottom:8px;}
   .grp-h{width:100%;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:11px 12px;font-size:14px;cursor:pointer;text-align:left;}
   .chev{color:var(--sub);transition:transform .15s;}
@@ -217,6 +225,8 @@
     <div class="progress-bar"><div id="progressFill"></div></div>
   </div>
 
+  <div id="effortLine" class="effort-line"></div>
+
   <form id="taskForm">
     <input type="text" id="taskTitle" placeholder="Add a task..." autocomplete="off" required>
     <textarea id="taskNext" rows="2" placeholder="Next actions — one per line (optional)"></textarea>
@@ -238,6 +248,15 @@
       <div id="tagChips"></div>
     </div>
     <div class="form-row">
+      <select id="taskEffort"></select>
+      <input type="number" id="taskEffortOther" min="1" step="1" placeholder="Minutes" style="display:none">
+      <button type="button" id="effortToggle" aria-label="Manage effort presets">⚙</button>
+    </div>
+    <div id="effortPanel">
+      <div class="tag-row"><input type="number" id="effortInput" min="1" step="1" placeholder="Add preset (minutes)"><button type="button" id="effortSave">Add</button></div>
+      <div id="effortChips"></div>
+    </div>
+    <div class="form-row">
       <select id="taskRepeat">
         <option value="">🔁 No repeat</option>
         <option value="daily">Repeat daily</option>
@@ -256,6 +275,7 @@
   </form>
 
   <div class="sort-row"><span>Priority</span><button type="button" data-sort="all">All</button><button type="button" data-sort="high">High</button><button type="button" data-sort="medium">Medium</button><button type="button" data-sort="low">Low</button></div>
+  <div class="sort-row" style="margin-top:8px"><span>Effort</span><select id="effortFilter"></select></div>
   <div id="groupTime"><div class="group-label" id="groupTimeLabel" style="display:none">Scheduled</div><div id="listTime"></div></div>
   <div id="groupAny"><div class="group-label" id="groupAnyLabel" style="display:none">Anytime</div><div id="listAny"></div></div>
 
@@ -319,6 +339,8 @@
           if(!Array.isArray(parsed.tags)) parsed.tags = ["Work","Personal","Home"];
           if(!parsed.open) parsed.open = {};
           if(!parsed.sort) parsed.sort = "time";
+          if(!Array.isArray(parsed.efforts)) parsed.efforts = [5,15,30,60,120,240,480];
+          if(!parsed.effortMax) parsed.effortMax = 0;
           Object.keys(parsed.days).forEach(function(k){ parsed.days[k].forEach(function(t){
             if(!t.nextItems){ t.nextItems = (t.next||"").split("\n").map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){ return { text:x, done:false }; }); }
             delete t.next;
@@ -327,7 +349,7 @@
         }
       }
     }catch(e){}
-    return { activeDate: todayStr(), days: {}, tags: ["Work","Personal","Home"], open: {}, sort: "time" };
+    return { activeDate: todayStr(), days: {}, tags: ["Work","Personal","Home"], open: {}, sort: "time", efforts: [5,15,30,60,120,240,480], effortMax: 0 };
   }
   function saveState(){
     try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -412,15 +434,11 @@
     var tasks = getTasks().slice();
     var withTime = tasks.filter(function(t){ return !!t.time; }).sort(function(a,b){ return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
     var noTime = tasks.filter(function(t){ return !t.time; });
-    var filtering = PRI[state.sort] !== undefined;
-    if(filtering){
-      var keep = function(t){ return t.priority === state.sort; };
-      withTime = withTime.filter(keep); noTime = noTime.filter(keep);
-    }
+    withTime = withTime.filter(passes); noTime = noTime.filter(passes);
 
     groupTimeLabel.style.display = withTime.length ? "block" : "none";
     groupAnyLabel.style.display = noTime.length ? "block" : "none";
-    emptyState.textContent = tasks.length ? "No " + state.sort + " priority tasks for this day." : "No tasks yet for this day. Add one above.";
+    emptyState.textContent = tasks.length ? "No tasks match the filters for this day." : "No tasks yet for this day. Add one above.";
     emptyState.style.display = (withTime.length + noTime.length) ? "none" : "block";
 
     listTime.innerHTML = withTime.map(function(t){ return renderRow(t, state.activeDate, false); }).join("");
@@ -432,6 +450,10 @@
     doneCount.textContent = done;
     pendingCount.textContent = total - done;
     progressFill.style.width = total ? Math.round((done/total)*100)+"%" : "0%";
+    var effAll = 0, effLeft = 0;
+    tasks.forEach(function(t){ var e = +t.effort || 0; effAll += e; if(!t.done) effLeft += e; });
+    effortLine.textContent = effAll ? "⏱ " + (effLeft ? fmtEffort(effLeft) : "0 min") + " left · " + fmtEffort(effAll) + " total" : "";
+    effortLine.style.display = effAll ? "block" : "none";
     renderExtras();
   }
 
@@ -454,6 +476,7 @@
             '<span class="badge-priority '+t.priority+'">'+t.priority+'</span>'+
             (t.remind ? '<span class="badge-remind">🔔</span>' : '')+
             (t.repeat ? '<span class="badge-remind">🔁 '+t.repeat+'</span>' : '')+
+            (t.effort ? '<span class="badge-time">⏱ '+fmtEffort(t.effort)+'</span>' : '')+
             (t.tag ? '<span class="badge-tag">'+esc(t.tag)+'</span>' : '')+
             (showDate ? '<span class="badge-time">'+formatDateLabel(dk)+'</span>' : '')+
             (t.origDate && t.origDate !== dk ? '<span class="badge-time">↩ from '+formatDateLabel(t.origDate)+'</span>' : '')+
@@ -487,6 +510,7 @@
     taskTime.value = "";
     taskPriority.value = "medium";
     taskRepeat.value = "";
+    setEffortForm(0);
     taskRemind.checked = false;
     taskNotes.value = "";
     taskNext.value = "";
@@ -549,7 +573,7 @@
       var updated = {
         id: editingId, title:title, time:taskTime.value, priority:taskPriority.value,
         notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, nextItems:buildItems(existing), tag:taskTag.value,
-        repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : "", origDate: existing ? existing.origDate : ""
+        repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : "", origDate: existing ? existing.origDate : "", effort:getEffortForm()
       };
       setTasksForDate(editingDate, srcArr.filter(function(t){ return t.id !== editingId; }));
       var destArr = getTasksForDate(targetDate).slice();
@@ -558,7 +582,7 @@
       showToast(targetDate === editingDate ? "Task updated" : "Moved to " + formatDateLabel(targetDate));
     } else {
       var arr = getTasksForDate(targetDate).slice();
-      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, nextItems:buildItems(null), tag:taskTag.value, repeat:taskRepeat.value });
+      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, nextItems:buildItems(null), tag:taskTag.value, repeat:taskRepeat.value, effort:getEffortForm() });
       setTasksForDate(targetDate, arr);
       showToast(targetDate === state.activeDate ? "Task added" : "Added to " + formatDateLabel(targetDate));
     }
@@ -657,6 +681,7 @@
       taskPriority.value = t.priority;
       taskRemind.checked = !!t.remind;
       taskRepeat.value = t.repeat || "";
+      setEffortForm(t.effort);
       taskNotes.value = t.notes || "";
       editingId = id;
       editingDate = rowDate;
@@ -797,7 +822,7 @@
   function allPending(){
     var out = [];
     Object.keys(state.days).sort().forEach(function(dk){
-      state.days[dk].filter(function(t){ return !t.done && (PRI[state.sort] === undefined || t.priority === state.sort); })
+      state.days[dk].filter(function(t){ return !t.done && passes(t); })
         .sort(function(a,b){
           if(state.sort === "priority"){ var d = PRI[a.priority] - PRI[b.priority]; if(d) return d; }
           var x = a.time||"99", y = b.time||"99"; return x<y?-1:x>y?1:0;
@@ -829,7 +854,7 @@
     var doneBy = {}, months = [];
     Object.keys(state.days).sort().reverse().forEach(function(dk){
       state.days[dk].forEach(function(t){
-        if(!t.done || (PRI[state.sort] !== undefined && t.priority !== state.sort)) return;
+        if(!t.done || !passes(t)) return;
         var mk = dk.slice(0,7);
         if(!doneBy[mk]){ doneBy[mk] = []; months.push(mk); }
         doneBy[mk].push({ t:t, dk:dk });
@@ -870,6 +895,81 @@
     if(document.hidden) return;
     var n = rolloverMonth();
     if(n){ renderAll(); movedToast(n); }
+  });
+
+  // ---- Effort estimates ----
+  var taskEffort = document.getElementById("taskEffort");
+  var taskEffortOther = document.getElementById("taskEffortOther");
+  var effortFilter = document.getElementById("effortFilter");
+  var effortPanel = document.getElementById("effortPanel");
+  var effortInput = document.getElementById("effortInput");
+  var effortChips = document.getElementById("effortChips");
+  var effortLine = document.getElementById("effortLine");
+  var effortDeleteArm = null;
+  function fmtEffort(m){
+    m = +m; if(!m) return "";
+    if(m < 60) return m + " min";
+    var h = Math.floor(m/60), r = m % 60;
+    return h + " hr" + (r ? " " + r + " min" : "");
+  }
+  function passes(t){
+    return (PRI[state.sort] === undefined || t.priority === state.sort) &&
+      (!state.effortMax || (t.effort > 0 && t.effort <= state.effortMax));
+  }
+  function setEffortForm(m){
+    m = +m || 0;
+    if(!m){ taskEffort.value = ""; taskEffortOther.style.display = "none"; taskEffortOther.value = ""; }
+    else if(state.efforts.indexOf(m) > -1){ taskEffort.value = String(m); taskEffortOther.style.display = "none"; taskEffortOther.value = ""; }
+    else { taskEffort.value = "other"; taskEffortOther.style.display = "block"; taskEffortOther.value = m; }
+  }
+  function getEffortForm(){
+    if(taskEffort.value === "other") return Math.max(0, parseInt(taskEffortOther.value, 10) || 0);
+    return parseInt(taskEffort.value, 10) || 0;
+  }
+  function renderEfforts(){
+    var cur = taskEffort.value;
+    taskEffort.innerHTML = '<option value="">⏱ No estimate</option>' +
+      state.efforts.map(function(m){ return '<option value="'+m+'">⏱ '+fmtEffort(m)+'</option>'; }).join("") +
+      '<option value="other">⏱ Other…</option>';
+    taskEffort.value = cur;
+    if(state.effortMax && state.efforts.indexOf(state.effortMax) < 0) state.effortMax = 0;
+    effortFilter.innerHTML = '<option value="0">Any</option>' +
+      state.efforts.map(function(m){ return '<option value="'+m+'">Up to '+fmtEffort(m)+'</option>'; }).join("");
+    effortFilter.value = String(state.effortMax || 0);
+    effortChips.innerHTML = state.efforts.map(function(m){
+      var arm = effortDeleteArm === m;
+      return '<span class="tag-chip">⏱ '+fmtEffort(m)+'<button type="button" class="'+(arm?'confirm':'')+'" data-m="'+m+'">'+(arm?'✓':'✕')+'</button></span>';
+    }).join("") || '<div class="ov-empty">No presets yet</div>';
+  }
+  function effortAdd(){
+    var m = parseInt(effortInput.value, 10);
+    if(!(m > 0)) return;
+    if(state.efforts.indexOf(m) > -1){ showToast("Preset already exists"); return; }
+    state.efforts.push(m); state.efforts.sort(function(a,b){ return a-b; });
+    effortInput.value = ""; saveState(); renderEfforts(); showToast("Preset added");
+  }
+  taskEffort.addEventListener("change", function(){
+    var o = taskEffort.value === "other";
+    taskEffortOther.style.display = o ? "block" : "none";
+    if(o) taskEffortOther.focus();
+  });
+  document.getElementById("effortToggle").addEventListener("click", function(){ effortPanel.classList.toggle("open"); });
+  document.getElementById("effortSave").addEventListener("click", effortAdd);
+  effortInput.addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); effortAdd(); } });
+  effortChips.addEventListener("click", function(e){
+    var b = e.target.closest("[data-m]"); if(!b) return;
+    var m = parseInt(b.getAttribute("data-m"), 10);
+    if(effortDeleteArm === m){
+      state.efforts = state.efforts.filter(function(x){ return x !== m; });
+      if(state.effortMax === m) state.effortMax = 0;
+      effortDeleteArm = null; saveState(); renderEfforts(); renderList(); showToast("Preset deleted");
+    } else {
+      effortDeleteArm = m; renderEfforts();
+      setTimeout(function(){ if(effortDeleteArm === m){ effortDeleteArm = null; renderEfforts(); } }, 3000);
+    }
+  });
+  effortFilter.addEventListener("change", function(){
+    state.effortMax = parseInt(effortFilter.value, 10) || 0; saveState(); renderList();
   });
 
   // ---- Next-action checklist, search, sort ----
@@ -918,6 +1018,7 @@
 
   calBuild();
   renderTags();
+  renderEfforts();
   var movedN = rolloverMonth();
   scheduleReminders();
   state.activeDate = todayStr();
