@@ -148,7 +148,7 @@
       </div>
     </div>
     <div class="row" id="manualOutstandingRow" style="display:none;">
-      <div class="field"><label>Current Outstanding Balance (₹)</label><input type="number" id="manualOutstanding" placeholder="e.g. 30000"></div>
+      <div class="field"><label id="manualOutstandingLabel">Current Outstanding Balance (₹)</label><input type="number" id="manualOutstanding" placeholder="e.g. 30000"></div>
     </div>
     <div class="row" id="minPctRow" style="display:none;">
       <div class="field"><label>Min Payment (% of balance)</label><input type="number" id="minPct" value="5"></div>
@@ -249,12 +249,19 @@ function getBulletInterest(loan){
   const totalDays = (maturity.getTime()-start.getTime())/86400000;
   return { accrued:totalDays>0 ? total*(elapsedDays/totalDays) : 0,total };
 }
-function getGoldLTV(loan){
+function getGoldLTV(loan,interest){
   const weight = Number(loan.netGoldWeight) || 0;
   const ratePerGram = Number(loan.bankGoldRate) || 0;
   const collateralValue = weight*ratePerGram;
-  if(collateralValue<=0) return null;
-  return {weight,ratePerGram,collateralValue,ltv:(getOutstanding(loan)/collateralValue)*100};
+  if(collateralValue<=0 || !interest) return null;
+  const principal = getOutstanding(loan);
+  return {
+    weight,
+    ratePerGram,
+    collateralValue,
+    currentLTV:((principal+interest.accrued)/collateralValue)*100,
+    maturityLTV:((principal+interest.total)/collateralValue)*100
+  };
 }
 function canRenewGoldLoan(loan){
   const maturity = getMaturityDate(loan);
@@ -286,6 +293,7 @@ function renderTypeGrid(){
   document.getElementById('loanKindField').style.display = selectedType==='other' ? 'block' : 'none';
   const kind = getSelectedKind();
   document.getElementById('goldDetailsRow').style.display = selectedType==='gold' ? 'flex' : 'none';
+  document.getElementById('manualOutstandingLabel').textContent = selectedType==='gold' ? 'Current Outstanding Principal (₹)' : 'Current Outstanding Balance (₹)';
   document.getElementById('emiTenureRow').style.display = kind==='revolving' ? 'none' : 'flex';
   document.getElementById('emiAmountRow').style.display = kind==='emi' ? 'flex' : 'none';
   document.getElementById('emiOverrideRow').style.display = kind==='emi' ? 'flex' : 'none';
@@ -602,7 +610,7 @@ function renderLoans(){
       .map(charge=>({name:charge.name,amount:Number(charge.amount)}));
     const maturityDate = getMaturityDate(l);
     const bulletInterest = l.kind==='bullet' ? getBulletInterest(l) : null;
-    const goldLTV = l.type==='gold' ? getGoldLTV(l) : null;
+    const goldLTV = l.type==='gold' ? getGoldLTV(l,bulletInterest) : null;
     const showRenewButton = canRenewGoldLoan(l);
 
     let whatifHtml = '';
@@ -632,8 +640,8 @@ function renderLoans(){
         <div class="loan-sub">${l.rate}% p.a. • Started ₹${l.originalAmount.toLocaleString('en-IN')}</div>
         <div class="loan-details">
           Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
-          ${bulletInterest?`<br>Interest accumulated: ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
-          ${l.type==='gold'?`<br>${goldLTV?`Net Gold Weight: ${goldLTV.weight.toLocaleString('en-IN')} g • Bank Gold Rate: ₹${goldLTV.ratePerGram.toLocaleString('en-IN')}/g • Gold Value: ₹${goldLTV.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}<br>LTV: ${goldLTV.ltv.toFixed(2)}%`:'LTV: Enter net gold weight and bank gold rate to calculate.'}`:''}
+          ${bulletInterest?`<br>Estimated interest accumulated: ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
+          ${l.type==='gold'?`<br>${goldLTV?`Net Gold Weight: ${goldLTV.weight.toLocaleString('en-IN')} g • Bank Gold Rate: ₹${goldLTV.ratePerGram.toLocaleString('en-IN')}/g • Gold Value: ₹${goldLTV.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}<br>Estimated Current LTV (principal + accrued interest): ${goldLTV.currentLTV.toFixed(2)}%<br>Estimated Maturity LTV (principal + total interest): ${goldLTV.maturityLTV.toFixed(2)}%`:'LTV: Enter valid tenure, net gold weight, and bank gold rate to calculate.'}`:''}
         </div>
         <div class="bar"><div class="bar-fill" style="width:${progress.toFixed(1)}%;"></div></div>
         <div class="bar-text"><span>${progress.toFixed(0)}% ${l.kind==='bullet'?'of tenure elapsed':'paid off'}</span><span>Outstanding ₹${out.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
