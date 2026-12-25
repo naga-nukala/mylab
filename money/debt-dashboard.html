@@ -122,6 +122,10 @@
       <div class="field"><label>Original Loan Amount (₹)</label><input type="number" id="originalAmount" placeholder="e.g. 2500000" oninput="updateEmiPreview()"></div>
       <div class="field"><label>Interest Rate (% p.a.)</label><input type="number" id="rate" placeholder="e.g. 8.5" oninput="updateEmiPreview()"></div>
     </div>
+    <div class="row" id="goldDetailsRow" style="display:none;">
+      <div class="field"><label>Net Gold Weight (grams)</label><input type="number" id="netGoldWeight" min="0" step="0.01" placeholder="e.g. 20"></div>
+      <div class="field"><label>Bank Gold Rate per Gram (₹)</label><input type="number" id="bankGoldRate" min="0" step="0.01" placeholder="e.g. 6500"></div>
+    </div>
     <div class="row" id="emiTenureRow">
       <div class="field"><label>Loan Start Date</label><input type="date" id="startDate"></div>
       <div class="field"><label>Tenure (months)</label><input type="number" id="tenureMonths" placeholder="e.g. 240" oninput="updateEmiPreview()"></div>
@@ -245,6 +249,13 @@ function getBulletInterest(loan){
   const totalDays = (maturity.getTime()-start.getTime())/86400000;
   return { accrued:totalDays>0 ? total*(elapsedDays/totalDays) : 0,total };
 }
+function getGoldLTV(loan){
+  const weight = Number(loan.netGoldWeight) || 0;
+  const ratePerGram = Number(loan.bankGoldRate) || 0;
+  const collateralValue = weight*ratePerGram;
+  if(collateralValue<=0) return null;
+  return {weight,ratePerGram,collateralValue,ltv:(getOutstanding(loan)/collateralValue)*100};
+}
 function canRenewGoldLoan(loan){
   const maturity = getMaturityDate(loan);
   const today = new Date();
@@ -274,6 +285,7 @@ function renderTypeGrid(){
   `).join('');
   document.getElementById('loanKindField').style.display = selectedType==='other' ? 'block' : 'none';
   const kind = getSelectedKind();
+  document.getElementById('goldDetailsRow').style.display = selectedType==='gold' ? 'flex' : 'none';
   document.getElementById('emiTenureRow').style.display = kind==='revolving' ? 'none' : 'flex';
   document.getElementById('emiAmountRow').style.display = kind==='emi' ? 'flex' : 'none';
   document.getElementById('emiOverrideRow').style.display = kind==='emi' ? 'flex' : 'none';
@@ -374,13 +386,15 @@ function saveLoan(){
   const manualOverride = kind==='emi' ? document.getElementById('useManualOutstandingEmi').checked : true;
   const manualOutstanding = parseFloat(document.getElementById('manualOutstanding').value) || 0;
   const minPct = parseFloat(document.getElementById('minPct').value) || 5;
+  const netGoldWeight = selectedType==='gold' ? (parseFloat(document.getElementById('netGoldWeight').value) || 0) : 0;
+  const bankGoldRate = selectedType==='gold' ? (parseFloat(document.getElementById('bankGoldRate').value) || 0) : 0;
 
   if(!lender || originalAmount<=0 || rate<=0) return;
   if(kind==='emi' && tenureMonths<=0) return;
   if(kind!=='emi' && manualOutstanding<=0) return;
   if(kind==='emi' && manualOverride && manualOutstanding<=0) return;
 
-  const loanData = { type:selectedType, kind, lender, originalAmount, rate, startDate, tenureMonths, customEmi:emiAmountInput, manualOutstanding, manualOverride, minPct, preCharges:collectPreCharges() };
+  const loanData = { type:selectedType, kind, lender, originalAmount, rate, startDate, tenureMonths, customEmi:emiAmountInput, manualOutstanding, manualOverride, minPct, netGoldWeight, bankGoldRate, preCharges:collectPreCharges() };
 
   if(editingId!==null){
     const idx = loans.findIndex(l=>l.id===editingId);
@@ -392,7 +406,7 @@ function saveLoan(){
   }
   saveLoans();
 
-  ['lender','originalAmount','rate','startDate','tenureMonths','emiAmount','manualOutstanding'].forEach(id=>document.getElementById(id).value='');
+  ['lender','originalAmount','rate','startDate','tenureMonths','emiAmount','manualOutstanding','netGoldWeight','bankGoldRate'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('emiPreview').textContent = '';
   preChargeCategory=selectedType;
   renderPreChargeFields(null);
@@ -411,6 +425,8 @@ function editLoan(id){
   document.getElementById('lender').value = l.lender;
   document.getElementById('originalAmount').value = l.originalAmount;
   document.getElementById('rate').value = l.rate;
+  document.getElementById('netGoldWeight').value = l.netGoldWeight || '';
+  document.getElementById('bankGoldRate').value = l.bankGoldRate || '';
   document.getElementById('startDate').value = l.startDate;
   document.getElementById('tenureMonths').value = l.tenureMonths;
   document.getElementById('useCustomEmi').checked = !!(l.customEmi && l.customEmi>0);
@@ -586,6 +602,7 @@ function renderLoans(){
       .map(charge=>({name:charge.name,amount:Number(charge.amount)}));
     const maturityDate = getMaturityDate(l);
     const bulletInterest = l.kind==='bullet' ? getBulletInterest(l) : null;
+    const goldLTV = l.type==='gold' ? getGoldLTV(l) : null;
     const showRenewButton = canRenewGoldLoan(l);
 
     let whatifHtml = '';
@@ -615,7 +632,8 @@ function renderLoans(){
         <div class="loan-sub">${l.rate}% p.a. • Started ₹${l.originalAmount.toLocaleString('en-IN')}</div>
         <div class="loan-details">
           Maturity Date: ${maturityDate ? maturityDate.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : 'Not set'}
-          ${bulletInterest?`<br>Interest accumulated (simple): ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
+          ${bulletInterest?`<br>Interest accumulated: ₹${bulletInterest.accrued.toLocaleString('en-IN',{maximumFractionDigits:0})} of ₹${bulletInterest.total.toLocaleString('en-IN',{maximumFractionDigits:0})} total`:''}
+          ${l.type==='gold'?`<br>${goldLTV?`Net Gold Weight: ${goldLTV.weight.toLocaleString('en-IN')} g • Bank Gold Rate: ₹${goldLTV.ratePerGram.toLocaleString('en-IN')}/g • Gold Value: ₹${goldLTV.collateralValue.toLocaleString('en-IN',{maximumFractionDigits:0})}<br>LTV: ${goldLTV.ltv.toFixed(2)}%`:'LTV: Enter net gold weight and bank gold rate to calculate.'}`:''}
         </div>
         <div class="bar"><div class="bar-fill" style="width:${progress.toFixed(1)}%;"></div></div>
         <div class="bar-text"><span>${progress.toFixed(0)}% ${l.kind==='bullet'?'of tenure elapsed':'paid off'}</span><span>Outstanding ₹${out.toLocaleString('en-IN',{maximumFractionDigits:0})}</span></div>
