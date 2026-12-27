@@ -44,6 +44,7 @@ select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--li
 #mx summary{color:var(--tx);font-size:14px;font-weight:600;margin:10px 0 8px}
 .catrow,.catadd{display:flex;gap:6px;margin-bottom:6px}.catadd{margin-top:8px}.catrow button,.catadd button{flex:none}
 .hint{font-size:12px;color:var(--mu);margin:6px 0 0}
+.cbk{margin-top:10px;font-size:13px}.cb{margin-bottom:7px}.cb small{color:var(--mu)}.cbk:empty{display:none}
 .empty{color:var(--mu);text-align:center;padding:18px 0}
 </style>
 </head>
@@ -84,6 +85,7 @@ select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--li
   <div id="rows"></div>
   <button data-act="addrow">+ Add item</button> <button data-act="mgcat">Manage categories</button>
   <div id="chk"></div>
+  <div class="cbk" id="dcat"></div>
   <div class="acts"><button class="p" data-act="save">Save bill</button><button data-act="cancel">Cancel</button></div>
 </div>
 
@@ -242,6 +244,11 @@ const catOpts=v=>`<option value="">Category…</option>`+(v&&!cats.includes(v)?`
 function renderCats(){
   $('#cats').innerHTML=cats.length?cats.map((c,i)=>`<div class="catrow"><input data-ci="${i}" value="${esc(c)}" maxlength="40" aria-label="Category name"><button class="d${armedCat===c?' arm':''}" data-act="delcat" data-ci="${i}">${armedCat===c?'Tap again':'Delete'}</button></div>`).join(''):'<div class="empty">No categories yet — add one below.</div>';
 }
+function catBreak(items){
+  const g={};items.forEach(i=>{const n=i.c||'Uncategorised',k=n.toLowerCase(),x=g[k]=g[k]||{n,t:0,c:0};x.t+=num(i.a);x.c++});
+  const a=Object.values(g).sort((x,y)=>y.t-x.t),tot=a.reduce((s,x)=>s+x.t,0);
+  return a.map(x=>`<div class="cb"><div class="bill"><span>${esc(x.n)} <small>· ${x.c} item${x.c>1?'s':''} · ${tot?Math.round(x.t/tot*100):0}%</small></span><span>₹${inr(x.t)}</span></div><div class="trk"><i style="width:${tot?Math.max(2,x.t/tot*100):0}%"></i></div></div>`).join('');
+}
 function remap(fn){bills.forEach(b=>b.items.forEach(fn));if(draft)draft.items.forEach(fn)}
 function catsChanged(){saveCats();save();renderCats();if(draft){rows()}render()}
 function renameCat(i,v){
@@ -266,7 +273,7 @@ function chk(){
   const sum=draft.items.reduce((s,i)=>s+num(i.a),0),t=num(draft.total),el=$('#chk');
   let h=`${draft.items.length} items · total <b>₹${inr(sum)}</b>`;
   if(t){const d=Math.abs(sum-t);h+=d<=1?` · <span class="ok">matches bill total ✓</span>`:` · <span class="bad">differs from bill total by ₹${inr(d)} — check items</span>`}
-  el.innerHTML=h;
+  el.innerHTML=h;$('#dcat').innerHTML=catBreak(draft.items);
 }
 
 /* ---------- metrics: spend by store ---------- */
@@ -300,7 +307,7 @@ function render(){
   const s=[...bills].sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
   $('#list').innerHTML=s.length?s.map(b=>{
     const meta=[b.billNo&&'Bill no. '+esc(b.billNo),b.pay&&'Paid by '+esc(b.pay),b.gst&&'GST ₹'+inr(b.gst),b.saved&&'Saved ₹'+inr(b.saved)].filter(Boolean).join(' · ');
-    return `<div class="card"><div class="bill"><div><b>${esc(b.store||'Grocery')}</b>${b.place?` <small>· ${esc(b.place)}</small>`:''}<br><small>${fd(b.date)}${b.time?' · '+esc(b.time):''} · ${b.items.length} items</small></div><b style="color:var(--mint)">₹${inr(b.total)}</b></div>${meta?`<div class="meta">${meta}</div>`:''}<details><summary>Items</summary><div class="items">${b.items.map(i=>`<div><span>${esc(i.n)}<small>${i.q} × ₹${inr(i.r)}${i.m?' · MRP ₹'+inr(i.m):''}${i.c?' · '+esc(i.c):''}</small></span><span>₹${inr(i.a)}</span></div>`).join('')}</div></details><div class="acts"><button data-act="edit" data-id="${b.id}">Edit</button><button class="d${armed===b.id?' arm':''}" data-act="del" data-id="${b.id}">${armed===b.id?'Tap again':'Delete'}</button></div></div>`}).join(''):'<div class="empty">No bills yet — tap “Scan bill” to start.</div>';
+    return `<div class="card"><div class="bill"><div><b>${esc(b.store||'Grocery')}</b>${b.place?` <small>· ${esc(b.place)}</small>`:''}<br><small>${fd(b.date)}${b.time?' · '+esc(b.time):''} · ${b.items.length} items</small></div><b style="color:var(--mint)">₹${inr(b.total)}</b></div>${meta?`<div class="meta">${meta}</div>`:''}<div class="cbk">${catBreak(b.items)}</div><details><summary>Items</summary><div class="items">${b.items.map(i=>`<div><span>${esc(i.n)}<small>${i.q} × ₹${inr(i.r)}${i.m?' · MRP ₹'+inr(i.m):''}${i.c?' · '+esc(i.c):''}</small></span><span>₹${inr(i.a)}</span></div>`).join('')}</div></details><div class="acts"><button data-act="edit" data-id="${b.id}">Edit</button><button class="d${armed===b.id?' arm':''}" data-act="del" data-id="${b.id}">${armed===b.id?'Tap again':'Delete'}</button></div></div>`}).join(''):'<div class="empty">No bills yet — tap “Scan bill” to start.</div>';
 }
 
 /* ---------- events (delegated) ---------- */
