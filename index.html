@@ -121,6 +121,22 @@
   .startup-cap{display:flex;align-items:center;gap:10px;margin:12px 0;}
   .startup-cap select{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);}
   .startup-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
+  .album-sheet{width:min(720px,100%);}
+  .album-settings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;}
+  .album-settings label{display:flex;align-items:center;gap:8px;color:var(--sub);font-size:13px;}
+  .album-settings select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);}
+  .album-upload{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--mint);border-radius:10px;color:var(--mint);font-size:13px;font-weight:700;cursor:pointer;}
+  .album-upload input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;}
+  .album-status{min-height:18px;color:var(--sub);font-size:12px;}
+  .album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px;}
+  .album-photo{position:relative;min-width:0;aspect-ratio:1;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);}
+  .album-photo img{width:100%;height:100%;object-fit:cover;display:block;}
+  .album-photo span{position:absolute;left:0;right:0;bottom:0;padding:20px 8px 7px;background:linear-gradient(transparent,rgba(0,0,0,.8));font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .album-photo button{position:absolute;right:6px;top:6px;width:28px;height:28px;border-radius:8px;background:rgba(15,23,42,.86);color:var(--coral);font-size:16px;}
+  .screensaver{z-index:100;background:#05070b;padding:0;cursor:pointer;}
+  .screensaver img{width:100%;height:100%;object-fit:contain;}
+  .screensaver-close{position:absolute;right:18px;top:18px;padding:9px 13px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:rgba(15,23,42,.72);color:#fff;font-size:13px;}
+  .screensaver-caption{position:absolute;left:20px;bottom:18px;max-width:calc(100% - 40px);padding:8px 12px;border-radius:10px;background:rgba(15,23,42,.72);color:#fff;font-size:13px;}
   .sh-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;}
   .sh-head h2{font-size:17px;margin:0;}
   .chf{margin:14px 0 4px;font-size:13px;color:var(--mint);}
@@ -176,6 +192,7 @@
     <h1>My Lab</h1>
     <p class="tag">Personal tools, organised your way. Choose a tool to open it in a new tab here.</p>
     <span class="stat-line" id="statLine">0 tools across 0 categories</span>
+    <button class="install-btn" id="albumBtn" type="button" aria-haspopup="dialog">📷 Mini album &amp; screensaver</button>
     <button class="install-btn" id="installBtn" type="button" hidden>Install My Lab</button>
   </header>
 
@@ -307,6 +324,38 @@
     </div>
   </section>
 </div>
+<div class="overlay" id="albumDialog" hidden>
+  <section class="sheet album-sheet" role="dialog" aria-modal="true" aria-labelledby="albumTitle">
+    <div class="sh-head">
+      <h2 id="albumTitle">Mini album &amp; screensaver</h2>
+      <button class="nc-cancel" type="button" data-album-close aria-label="Close mini album">×</button>
+    </div>
+    <p>Photos and timer settings are saved only in this browser on this device. The screensaver runs while My Lab is open and visible.</p>
+    <div class="album-settings">
+      <label for="albumIdleTime">Start screensaver after inactivity
+        <select id="albumIdleTime">
+          <option value="0">Off</option>
+          <option value="60">1 minute</option>
+          <option value="300">5 minutes</option>
+          <option value="600">10 minutes</option>
+          <option value="900">15 minutes</option>
+          <option value="1800">30 minutes</option>
+        </select>
+      </label>
+      <button class="nc-save" id="saveAlbumSettings" type="button">Save timer</button>
+    </div>
+    <label class="album-upload">＋ Add pictures
+      <input id="albumFiles" type="file" accept="image/*" multiple>
+    </label>
+    <p class="album-status" id="albumStatus" role="status" aria-live="polite"></p>
+    <div class="album-grid" id="albumGrid"></div>
+  </section>
+</div>
+<div class="overlay screensaver" id="screensaver" hidden role="dialog" aria-modal="true" aria-label="Photo screensaver">
+  <img id="screensaverImage" alt="">
+  <span class="screensaver-caption" id="screensaverCaption"></span>
+  <button class="screensaver-close" id="screensaverClose" type="button">Close screensaver</button>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -321,6 +370,7 @@ const OPEN_TABS_KEY = 'mylab_open_page_tabs_v1';
 const STARTUP_KEY = 'mylab_startup_tabs_v1';
 const USAGE_KEY = 'mylab_page_usage_v1';
 const FEEDBACK_KEY = 'mylab_feedback_draft_v1';
+const ALBUM_SETTINGS_KEY = 'mylab_album_settings_v1';
 const FEEDBACK_TO = 'nnukala.ai@gmail.com';
 // Last-resort fallback only — used if GitHub can't be reached AND there's no
 // local state AND pages.json is unavailable (e.g. first-ever load, offline).
@@ -557,6 +607,7 @@ function openPageTab(url, title, persist = true, countUsage = true){
       persistOpenPageTabs();
     }
     installPullToRefresh(doc);
+    registerActivityTarget(doc);
     doc.addEventListener('click', event => {
       const link = event.target.closest('a[href]');
       if(!link || link.hasAttribute('download')) return;
@@ -587,6 +638,189 @@ function closePageTab(id){
   renderBrowserTabs();
   activatePageTab(activePageTab);
 }
+  const ALBUM_DB_NAME = 'mylab_photo_album_v1';
+  const ALBUM_STORE_NAME = 'photos';
+  const MAX_ALBUM_PHOTO_BYTES = 10 * 1024 * 1024;
+  let albumDbPromise;
+  let albumPreviewUrls = [];
+  let screensaverUrls = [];
+  let screensaverIndex = 0;
+  let screensaverTimer = null;
+  let idleTimer = null;
+  let lastActivityAt = Date.now();
+  let albumIdleSeconds = readAlbumIdleSeconds();
+
+  function readAlbumIdleSeconds(){
+    try{
+      const saved = JSON.parse(localStorage.getItem(ALBUM_SETTINGS_KEY) || 'null');
+      const seconds = Number(saved && saved.idleSeconds);
+      return [0,60,300,600,900,1800].includes(seconds) ? seconds : 0;
+    }catch(error){
+      console.error('Could not read album settings.', error);
+      return 0;
+    }
+  }
+  function openAlbumDb(){
+    if(!('indexedDB' in window)) return Promise.reject(new Error('This browser does not support local photo storage.'));
+    if(!albumDbPromise){
+      albumDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(ALBUM_DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          if(!request.result.objectStoreNames.contains(ALBUM_STORE_NAME)){
+            request.result.createObjectStore(ALBUM_STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => {
+          albumDbPromise = null;
+          reject(request.error || new Error('Could not open the local photo album.'));
+        };
+        request.onblocked = () => {
+          albumDbPromise = null;
+          reject(new Error('Photo storage is blocked by another open My Lab tab. Close that tab and try again.'));
+        };
+      });
+    }
+    return albumDbPromise;
+  }
+  async function getAlbumPhotos(){
+    const db = await openAlbumDb();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(ALBUM_STORE_NAME, 'readonly').objectStore(ALBUM_STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result.sort((a, b) => a.createdAt - b.createdAt));
+      request.onerror = () => reject(request.error || new Error('Could not read album pictures.'));
+    });
+  }
+  async function saveAlbumPhoto(file){
+    const db = await openAlbumDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ALBUM_STORE_NAME, 'readwrite');
+      tx.objectStore(ALBUM_STORE_NAME).put({ id: uid(), name: file.name, blob: file, createdAt: Date.now() });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Could not save this picture.'));
+      tx.onabort = () => reject(tx.error || new Error('Saving this picture was aborted.'));
+    });
+  }
+  async function deleteAlbumPhoto(id){
+    const db = await openAlbumDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(ALBUM_STORE_NAME, 'readwrite');
+      tx.objectStore(ALBUM_STORE_NAME).delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Could not remove this picture.'));
+      tx.onabort = () => reject(tx.error || new Error('Removing this picture was aborted.'));
+    });
+  }
+  function setAlbumStatus(message){ $('albumStatus').textContent = message; }
+  async function renderAlbum(){
+    albumPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+    albumPreviewUrls = [];
+    const grid = $('albumGrid');
+    grid.replaceChildren();
+    try{
+      const photos = await getAlbumPhotos();
+      if(!photos.length){
+        grid.textContent = 'Your album is empty. Add pictures to use the screensaver.';
+        return;
+      }
+      photos.forEach(photo => {
+        const card = document.createElement('div');
+        card.className = 'album-photo';
+        const image = document.createElement('img');
+        image.alt = photo.name;
+        image.src = URL.createObjectURL(photo.blob);
+        albumPreviewUrls.push(image.src);
+        const name = document.createElement('span');
+        name.textContent = photo.name;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '×';
+        remove.dataset.albumDelete = photo.id;
+        remove.setAttribute('aria-label', 'Remove ' + photo.name);
+        card.append(image, name, remove);
+        grid.appendChild(card);
+      });
+      setAlbumStatus(photos.length + (photos.length === 1 ? ' picture saved on this device.' : ' pictures saved on this device.'));
+    }catch(error){
+      console.error('Could not display album pictures.', error);
+      setAlbumStatus(error.message || 'Could not load the photo album.');
+    }
+  }
+  function openAlbum(){
+    try{ $('albumIdleTime').value = String(albumIdleSeconds); }
+    catch(error){ console.error('Could not display album timer settings.', error); }
+    $('albumDialog').hidden = false;
+    scheduleIdleTimer();
+    renderAlbum();
+  }
+  function closeAlbum(){
+    $('albumDialog').hidden = true;
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+  }
+  function clearScreensaverUrls(){
+    screensaverUrls.forEach(url => URL.revokeObjectURL(url));
+    screensaverUrls = [];
+  }
+  function closeScreensaver(){
+    if($('screensaver').hidden) return;
+    $('screensaver').hidden = true;
+    clearInterval(screensaverTimer);
+    screensaverTimer = null;
+    clearScreensaverUrls();
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+  }
+  function setScreensaverPhoto(){
+    if(!screensaverUrls.length) return;
+    const photo = screensaverUrls[screensaverIndex % screensaverUrls.length];
+    $('screensaverImage').src = photo.url;
+    $('screensaverImage').alt = photo.name;
+    $('screensaverCaption').textContent = photo.name;
+    screensaverIndex = (screensaverIndex + 1) % screensaverUrls.length;
+  }
+  async function showScreensaver(){
+    if(document.hidden || !$('albumDialog').hidden || !$('startupSettings').hidden || !$('chooser').hidden) return;
+    try{
+      const photos = await getAlbumPhotos();
+      if(document.hidden || !$('albumDialog').hidden || !$('startupSettings').hidden || !$('chooser').hidden) return;
+      if(!photos.length){
+        toast('Add pictures to your mini album to start the screensaver.');
+        lastActivityAt = Date.now();
+        scheduleIdleTimer();
+        return;
+      }
+      clearScreensaverUrls();
+      screensaverUrls = photos.map(photo => ({ url: URL.createObjectURL(photo.blob), name: photo.name }));
+      screensaverIndex = 0;
+      $('screensaver').hidden = false;
+      setScreensaverPhoto();
+      screensaverTimer = setInterval(setScreensaverPhoto, 8000);
+    }catch(error){
+      console.error('Could not start the photo screensaver.', error);
+      toast(error.message || 'Could not start the photo screensaver.');
+      lastActivityAt = Date.now();
+      scheduleIdleTimer();
+    }
+  }
+  function scheduleIdleTimer(){
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if(!albumIdleSeconds || document.hidden || !$('screensaver').hidden ||
+       !$('albumDialog').hidden || !$('startupSettings').hidden || !$('chooser').hidden) return;
+    const remaining = Math.max(0, albumIdleSeconds * 1000 - (Date.now() - lastActivityAt));
+    idleTimer = setTimeout(showScreensaver, remaining);
+  }
+  function registerActivityTarget(target){
+    ['pointerdown','pointermove','keydown','touchstart','wheel'].forEach(type => {
+      target.addEventListener(type, handleUserActivity, { passive: true });
+    });
+  }
+  function handleUserActivity(){
+    if(!$('screensaver').hidden) closeScreensaver();
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+  }
 function restoreOpenPageTabs(){
   let saved;
   try{
@@ -643,10 +877,13 @@ function openStartupSettings(){
   renderStartupPageChoices(startupSettings.selected);
   updateStartupModeOptions();
   $('startupSettings').hidden = false;
+  scheduleIdleTimer();
   document.querySelector('input[name="startupMode"]:checked').focus();
 }
 function closeStartupSettings(){
   $('startupSettings').hidden = true;
+  lastActivityAt = Date.now();
+  scheduleIdleTimer();
 }
 function saveStartupSettings(){
   const mode = document.querySelector('input[name="startupMode"]:checked').value;
@@ -1009,8 +1246,13 @@ function openChooser(){
   }).join('');
   $('chList').innerHTML = html || '<p class="pick-note">No pages yet. Add some from a folder category first.</p>';
   $('chooser').hidden = false;
+  scheduleIdleTimer();
 }
-function closeChooser(){ $('chooser').hidden = true; }
+function closeChooser(){
+  $('chooser').hidden = true;
+  lastActivityAt = Date.now();
+  scheduleIdleTimer();
+}
 
 /* ---------- create a category (local, no GitHub folder needed) ---------- */
 function createGroup(){
@@ -1040,6 +1282,74 @@ $('browserTabs').addEventListener('click', e => {
   if(tab) activatePageTab(tab.dataset.browserTab);
 });
 $('startupSettingsBtn').addEventListener('click', openStartupSettings);
+$('albumBtn').addEventListener('click', openAlbum);
+$('albumDialog').addEventListener('click', event => {
+  if(event.target === $('albumDialog') || event.target.closest('[data-album-close]')) closeAlbum();
+});
+$('saveAlbumSettings').addEventListener('click', () => {
+  const idleSeconds = Number($('albumIdleTime').value);
+  if(![0,60,300,600,900,1800].includes(idleSeconds)){
+    setAlbumStatus('Choose one of the listed timer options.');
+    return;
+  }
+  try{
+    localStorage.setItem(ALBUM_SETTINGS_KEY, JSON.stringify({ idleSeconds }));
+    albumIdleSeconds = idleSeconds;
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+    setAlbumStatus(idleSeconds ? 'Timer saved. The screensaver starts after ' + $('albumIdleTime').selectedOptions[0].textContent + ' of inactivity.' : 'Screensaver timer turned off.');
+  }catch(error){
+    console.error('Could not save album timer settings.', error);
+    setAlbumStatus('Could not save the timer. Check browser storage permissions.');
+  }
+});
+$('albumFiles').addEventListener('change', async event => {
+  const files = Array.from(event.target.files || []);
+  let added = 0;
+  const problems = [];
+  for(const file of files){
+    if(!file.type.startsWith('image/')){
+      problems.push(file.name + ': not an image');
+      continue;
+    }
+    if(file.size > MAX_ALBUM_PHOTO_BYTES){
+      problems.push(file.name + ': larger than 10 MB');
+      continue;
+    }
+    try{
+      await saveAlbumPhoto(file);
+      added++;
+    }catch(error){
+      console.error('Could not save album picture.', error);
+      problems.push(file.name + ': ' + (error.message || 'storage failed'));
+    }
+  }
+  event.target.value = '';
+  await renderAlbum();
+  if(problems.length) setAlbumStatus((added ? added + ' picture(s) added. ' : '') + problems.join('; '));
+  else if(added) setAlbumStatus(added + (added === 1 ? ' picture added.' : ' pictures added.'));
+});
+$('albumGrid').addEventListener('click', async event => {
+  const button = event.target.closest('[data-album-delete]');
+  if(!button) return;
+  button.disabled = true;
+  try{
+    await deleteAlbumPhoto(button.dataset.albumDelete);
+    await renderAlbum();
+  }catch(error){
+    console.error('Could not remove album picture.', error);
+    setAlbumStatus(error.message || 'Could not remove this picture.');
+    button.disabled = false;
+  }
+});
+$('screensaver').addEventListener('click', closeScreensaver);
+$('screensaverClose').addEventListener('click', event => {
+  event.stopPropagation();
+  closeScreensaver();
+});
+$('screensaver').addEventListener('keydown', event => {
+  if(event.key === 'Escape') closeScreensaver();
+});
 $('startupSettings').addEventListener('click', e => {
   if(e.target === $('startupSettings') || e.target.closest('[data-startup-close]')) closeStartupSettings();
 });
@@ -1048,8 +1358,23 @@ document.querySelectorAll('input[name="startupMode"]').forEach(input => {
 });
 $('saveStartupSettings').addEventListener('click', saveStartupSettings);
 document.addEventListener('keydown', e => {
+  if(!$('screensaver').hidden){
+    closeScreensaver();
+    return;
+  }
   if(e.key === 'Escape' && !$('startupSettings').hidden) closeStartupSettings();
 });
+registerActivityTarget(document);
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  } else {
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+  }
+});
+window.addEventListener('focus', handleUserActivity);
 document.addEventListener('click', e => {
   if(e.target.id === 'chooser'){ closeChooser(); return; }
   const el = e.target.closest('[data-act]'); if(!el) return;
@@ -1331,6 +1656,7 @@ $('resetBtn').addEventListener('click', () => {
   }
   buildUI();
   launchStartupTabs();
+  scheduleIdleTimer();
   if(state.updated) $('savedFoot').textContent = 'Saved on ' + fmtDate(state.updated);
 })();
 
