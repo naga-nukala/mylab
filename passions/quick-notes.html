@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0f1412">
 <title>Quick Notes</title>
 <style>
 :root{--bg:#0f1412;--panel:#151c19;--raise:#1c2622;--line:#26322d;--text:#e6efe9;--mute:#8a9a92;--mint:#a7e8c5;--coral:#ff8c70;--side:290px}
 *{box-sizing:border-box}
-html,body{height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--mint);outline-offset:1px}
@@ -22,7 +22,7 @@ button{cursor:pointer}
 /* sidebar */
 .side{width:var(--side);flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;padding:12px;z-index:5}
 .side-top{display:flex;gap:8px}.side-top .primary{flex:1}
-#q{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#q{width:100%;font-size:16px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tg{background:none;border:1px solid var(--line);border-radius:99px;padding:1px 10px;font-size:13px;color:var(--mute)}
 .tg.on{background:var(--mint);color:#0b1a12;border-color:var(--mint)}
@@ -46,7 +46,7 @@ button{cursor:pointer}
 .menu{display:none}
 .pane{flex:1;min-height:0;display:flex}
 #ed,#pv{flex:1;min-width:0;overflow:auto;padding:20px clamp(14px,4vw,48px)}
-#ed{background:var(--bg);border:0;resize:none;font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
+#ed{background:var(--bg);border:0;resize:none;font:16px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
 #ed:focus-visible{outline:0}
 #pv{font:16px/1.75 Georgia,"Iowan Old Style",serif;border-left:1px solid var(--line)}
 .mode-edit #pv,.mode-preview #ed{display:none}
@@ -59,8 +59,13 @@ button{cursor:pointer}
 .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ib b,.ib i{font:700 17px Georgia,serif}
 .stat{padding:4px 14px;color:var(--mute);font-size:12px;border-top:1px solid var(--line)}
-.rel{display:flex;gap:24px;flex-wrap:wrap;padding:10px 14px 14px;border-top:1px solid var(--line);background:var(--panel);max-height:28vh;overflow:auto}
+.rel{display:flex;gap:4px 24px;flex-wrap:wrap;padding:4px 14px 8px;border-top:1px solid var(--line);background:var(--panel);max-height:28vh;overflow:auto}
 .rel>div{flex:1;min-width:200px}
+.rel details{flex:1;min-width:200px}
+.rel summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600;padding:4px 0;list-style:none}
+.rel summary::-webkit-details-marker{display:none}
+.rel summary::before{content:"▸ "}
+.rel details[open]>summary::before{content:"▾ "}
 .rel h3{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:600}
 .rel p{margin:0;color:var(--mute);font-size:13px}
 .chip{background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:2px 10px;margin:0 6px 6px 0;font-size:13px;color:var(--mint)}
@@ -125,7 +130,7 @@ button{cursor:pointer}
    <textarea id="ed" spellcheck="false" placeholder="Write in Markdown. Link notes with [[Note title]], add #tags, tick tasks with - [ ]"></textarea>
    <article id="pv"></article>
   </div>
-  <div class="tools" id="tools"><button class="btn ib" data-act="stamp" title="Insert date and time" aria-label="Insert date and time"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/></svg></button><button class="btn ib" data-act="table" title="Insert table" aria-label="Insert table"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button><button class="btn ib" data-act="task" title="Tick box (toggle on this line)" aria-label="Tick box (toggle on this line)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="16" height="16" rx="3"/><path d="m7 12 3 3 6-6"/></svg></button><button class="btn ib" data-act="bold" title="Bold" aria-label="Bold"><b>B</b></button><button class="btn ib" data-act="italic" title="Italic" aria-label="Italic"><i>I</i></button><button class="btn ib" data-act="copy" title="Copy selection (or whole note)" aria-label="Copy selection (or whole note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><button class="btn ib" data-act="paste" title="Paste" aria-label="Paste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg></button></div>
+  <div class="tools" id="tools"><button class="btn ib" data-act="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="btn ib" data-act="redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button><button class="btn ib" data-act="stamp" title="Insert date and time" aria-label="Insert date and time"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1"/></svg></button><button class="btn ib" data-act="table" title="Insert table" aria-label="Insert table"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></button><button class="btn ib" data-act="task" title="Tick box (toggle on this line)" aria-label="Tick box (toggle on this line)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="16" height="16" rx="3"/><path d="m7 12 3 3 6-6"/></svg></button><button class="btn ib" data-act="bold" title="Bold" aria-label="Bold"><b>B</b></button><button class="btn ib" data-act="italic" title="Italic" aria-label="Italic"><i>I</i></button><button class="btn ib" data-act="copy" title="Copy selection (or whole note)" aria-label="Copy selection (or whole note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><button class="btn ib" data-act="paste" title="Paste" aria-label="Paste"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg></button></div>
   <div class="stat" id="stat"></div>
   <section class="rel" id="rel"></section>
  </main>
@@ -210,13 +215,15 @@ function renderRel(){
  var t=n.title.trim().toLowerCase();
  var back=S.notes.filter(function(o){return o!==n&&links(o).some(function(l){return l.toLowerCase()===t})});
  var out=links(n).filter(function(l,i,a){return a.map(function(x){return x.toLowerCase()}).indexOf(l.toLowerCase())===i});
- el.innerHTML='<div><h3>Linked from ('+back.length+')</h3>'+(back.length?back.map(function(o){return '<button class="chip" data-id="'+o.id+'">'+esc(o.title)+'</button>'}).join(''):'<p>No note links here yet. Type [['+esc(n.title)+']] in another note.</p>')+'</div><div><h3>Links to ('+out.length+')</h3>'+(out.length?out.map(function(l){return '<button class="chip'+(byTitle(l)?'':' new')+'" data-link="'+esc(l)+'">'+esc(l)+'</button>'}).join(''):'<p>No links yet. Type [[ and a note title.</p>')+'</div>';
+ function sec(key,label,cnt,body){return '<details data-sec="'+key+'"'+(S[key]?' open':'')+'><summary>'+label+' ('+cnt+')</summary>'+body+'</details>'}
+ el.innerHTML=sec('relBack','Linked from',back.length,back.length?back.map(function(o){return '<button class="chip" data-id="'+o.id+'">'+esc(o.title)+'</button>'}).join(''):'<p>No note links here yet. Type [['+esc(n.title)+']] in another note.</p>')
+  +sec('relOut','Links to',out.length,out.length?out.map(function(l){return '<button class="chip'+(byTitle(l)?'':' new')+'" data-link="'+esc(l)+'">'+esc(l)+'</button>'}).join(''):'<p>No links yet. Type [[ and a note title.</p>');
 }
 function renderStat(){var n=cur();if(!n)return;var w=(n.body.trim()?n.body.trim().split(/\s+/).length:0);$('#stat').textContent='Updated '+fmtDate(n.updated)+' · '+w.toLocaleString('en-IN')+(w===1?' word':' words')}
 function setMode(m){S.mode=m;$('#pane').className='pane mode-'+m;$('#tools').style.display=m==='preview'?'none':'';document.querySelectorAll('[data-mode]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.mode===m)});if(m!=='edit')renderPreview();save()}
 function openNote(id,focus){
  var n=S.notes.find(function(x){return x.id===id});if(!n)return;
- S.active=id;$('#title').value=n.title;$('#ed').value=n.body;
+ S.active=id;hBase(n);$('#title').value=n.title;$('#ed').value=n.body;
  $('#app').classList.remove('empty','open');
  if(S.mode==='split'&&window.innerWidth<900)S.mode='edit';
  setMode(S.mode);renderList();renderTags();renderRel();renderStat();disarm();
@@ -237,8 +244,16 @@ function del(){
  var n=cur();if(!n)return;
  S.notes=S.notes.filter(function(x){return x!==n});disarm();toast('Deleted "'+(n.title||'Untitled')+'"');
  if(S.notes.length)openNote(S.notes.slice().sort(function(a,b){return b.updated-a.updated})[0].id);else showEmpty();save()}
+var H={},hT;
+function hist(id){return H[id]||(H[id]={u:[],r:[]})}
+function hBase(n){var h=hist(n.id);if(!h.u.length)h.u.push({v:n.body,p:0})}
+function hPush(){var n=cur();if(!n)return;var h=hist(n.id),top=h.u[h.u.length-1];if(top&&top.v===n.body)return;h.u.push({v:n.body,p:$('#ed').selectionStart});if(h.u.length>300)h.u.shift();h.r=[]}
+function hFlush(){clearTimeout(hT);hPush()}
+function applyH(n,st){n.body=st.v;n.updated=Date.now();var e=$('#ed');e.value=st.v;var p=Math.min(st.p||0,st.v.length);e.setSelectionRange(p,p);save();later();if(S.mode==='preview')renderPreview()}
+function hUndo(){var n=cur();if(!n)return;hFlush();var h=hist(n.id);if(h.u.length<2){toast('Nothing to undo');return}h.r.push(h.u.pop());applyH(n,h.u[h.u.length-1])}
+function hRedo(){var n=cur();if(!n)return;hFlush();var h=hist(n.id);if(!h.r.length){toast('Nothing to redo');return}var st=h.r.pop();h.u.push(st);applyH(n,st)}
 function edOpen(){if(!cur())return null;if(S.mode==='preview')setMode('edit');var e=$('#ed');e.focus();return e}
-function fire(e){e.dispatchEvent(new Event('input'))}
+function fire(e){e.dispatchEvent(new Event('input'));hFlush()}
 function wrap(mk){var e=edOpen();if(!e)return;var a=e.selectionStart,b=e.selectionEnd,v=e.value,k=mk.length;
  if(a>=k&&v.slice(a-k,a)===mk&&v.slice(b,b+k)===mk){e.setRangeText(v.slice(a,b),a-k,b+k,'end');e.setSelectionRange(a-k,b-k)}
  else if(a===b){e.setRangeText(mk+mk,a,b,'end');e.setSelectionRange(a+k,a+k)}
@@ -278,13 +293,14 @@ $('#imp').addEventListener('change',function(e){
 
 /* events */
 var dt;function later(){clearTimeout(dt);dt=setTimeout(function(){renderList();renderTags();renderRel();renderStat();if(S.mode!=='edit')renderPreview()},150)}
-$('#ed').addEventListener('input',function(){var n=cur();if(!n)return;n.body=this.value;n.updated=Date.now();save();later()});
+$('#ed').addEventListener('input',function(){var n=cur();if(!n)return;n.body=this.value;n.updated=Date.now();save();later();clearTimeout(hT);hT=setTimeout(hPush,500)});
 $('#title').addEventListener('input',function(){var n=cur();if(!n)return;n.title=this.value;n.updated=Date.now();save();later()});
 $('#title').addEventListener('blur',function(){var n=cur();if(!n)return;var t=uniqueTitle(n);if(t!==n.title.trim()){n.title=t;this.value=t;save();toast('Title already used. Renamed to "'+t+'"');later()}});
 $('#title').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('#ed').focus()}});
 $('#q').addEventListener('input',function(){q=this.value.trim();renderList()});
 $('#ed').addEventListener('keydown',function(e){
  var ed=this;
+ if((e.ctrlKey||e.metaKey)&&!e.altKey){var zk=e.key.toLowerCase();if(zk==='z'){e.preventDefault();if(e.shiftKey)hRedo();else hUndo();return}if(zk==='y'){e.preventDefault();hRedo();return}}
  if(e.key==='Tab'){e.preventDefault();ed.setRangeText('  ',ed.selectionStart,ed.selectionEnd,'end');ed.dispatchEvent(new Event('input'));return}
  if(e.key==='Enter'&&!e.shiftKey&&ed.selectionStart===ed.selectionEnd){
   var v=ed.value,p=ed.selectionStart,ls=v.lastIndexOf('\n',p-1)+1,m=v.slice(ls,p).match(/^(\s*)([-*]|\d+\.)\s+(\[[ x]\]\s+)?(.*)$/);
@@ -299,7 +315,7 @@ $('#ed').addEventListener('keydown',function(e){
 $('#pv').addEventListener('change',function(e){
  var t=e.target;if(!t.dataset||t.dataset.line===undefined)return;
  var n=cur(),L=n.body.split('\n'),i=+t.dataset.line;
- L[i]=L[i].replace(/\[( |x)\]/i,t.checked?'[x]':'[ ]');n.body=L.join('\n');n.updated=Date.now();$('#ed').value=n.body;save();later()});
+ L[i]=L[i].replace(/\[( |x)\]/i,t.checked?'[x]':'[ ]');n.body=L.join('\n');n.updated=Date.now();$('#ed').value=n.body;save();later();hFlush()});
 document.addEventListener('click',function(e){
  var el=e.target.closest('[data-act],[data-id],[data-tag],[data-link],[data-mode]');if(!el)return;
  var d=el.dataset;
@@ -307,8 +323,10 @@ document.addEventListener('click',function(e){
   if(d.act==='new')newNote();
   else if(d.act==='daily')daily();
   else if(d.act==='del')del();
-  else if(d.act==='table')insertTable();
-  else if(d.act==='stamp')insertStamp();
+  else if(d.act==='table'){hFlush();insertTable();hFlush()}
+  else if(d.act==='undo')hUndo();
+  else if(d.act==='redo')hRedo();
+  else if(d.act==='stamp'){hFlush();insertStamp();hFlush()}
   else if(d.act==='task')taskLine();
   else if(d.act==='bold')wrap('**');
   else if(d.act==='italic')wrap('*');
@@ -326,9 +344,11 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#app').cl
 
 /* keep the layout inside the visible area when the on-screen keyboard opens */
 $('#tools').addEventListener('mousedown',function(e){e.preventDefault()});
-if(window.visualViewport){var vv=window.visualViewport,ap=$('#app');
- var fit=function(){ap.style.height=vv.height+'px';ap.style.top=vv.offsetTop+'px';if(window.scrollY)window.scrollTo(0,0)};
- vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}
+var vv=window.visualViewport,ap=$('#app');
+function fit(){if(vv){ap.style.height=vv.height+'px';ap.style.top=vv.offsetTop+'px'}if(window.scrollY)window.scrollTo(0,0)}
+if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}
+document.addEventListener('focusin',function(){[0,120,350,700].forEach(function(d){setTimeout(fit,d)})});
+$('#rel').addEventListener('toggle',function(e){var d=e.target;if(d.dataset&&d.dataset.sec){S[d.dataset.sec]=d.open;save()}},true);
 /* start */
 if(fresh&&!S.notes.length){
  var t=Date.now();

@@ -81,6 +81,9 @@
   .metric-line{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #334155;}
   .metric-line:last-child{border-bottom:none;}
   .metric-line.total{color:var(--acc);font-weight:700;}
+  .metric-line.interest{align-items:center;}
+  .metric-interest-values{display:flex;gap:12px;text-align:right;}
+  .metric-interest-values span{white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -531,6 +534,19 @@ function simulateSingleLoan(loan, outstanding, opts){
   return { months, totalInterest, cleared: balance<=0.5 };
 }
 
+function getInterestEstimate(loan){
+  if(loan.kind==='bullet'){
+    const termInterest = getBulletInterest(loan);
+    if(termInterest) return {pending:Math.max(0,termInterest.total-termInterest.accrued),total:termInterest.total};
+  }
+
+  const pending = simulateSingleLoan(loan,getOutstanding(loan),{}).totalInterest;
+  const total = loan.kind==='revolving'
+    ? pending
+    : simulateSingleLoan(loan,loan.originalAmount,{}).totalInterest;
+  return {pending,total:Math.max(pending,total)};
+}
+
 // ---------- Dashboard rendering ----------
 function renderDashboard(){
   let totalOutstanding=0, totalMonthly=0, totalDailyInterest=0, totalPreCharges=0;
@@ -576,12 +592,22 @@ function renderOutstandingBreakdown(){
   const types = Object.keys(TYPE_META);
   const byYear = new Map();
   const byType = Object.fromEntries(types.map(type=>[type,0]));
+  const interestByYear = new Map();
+  const interestByType = Object.fromEntries(types.map(type=>[type,{pending:0,total:0}]));
   loans.forEach(loan=>{
     const outstanding = getOutstanding(loan);
     const maturity = getMaturityDate(loan);
     const year = maturity ? String(maturity.getFullYear()) : 'Not set';
     byYear.set(year,(byYear.get(year)||0)+outstanding);
     byType[loan.type] += outstanding;
+
+    const interest = getInterestEstimate(loan);
+    const yearInterest = interestByYear.get(year) || {pending:0,total:0};
+    yearInterest.pending += interest.pending;
+    yearInterest.total += interest.total;
+    interestByYear.set(year,yearInterest);
+    interestByType[loan.type].pending += interest.pending;
+    interestByType[loan.type].total += interest.total;
   });
 
   const years = [...byYear.entries()].sort(([yearA],[yearB])=>{
@@ -591,6 +617,16 @@ function renderOutstandingBreakdown(){
   });
   const formatAmount = amount=>'₹'+amount.toLocaleString('en-IN',{maximumFractionDigits:0});
   const totalOutstanding = Object.values(byType).reduce((sum,amount)=>sum+amount,0);
+  const totalInterest = Object.values(interestByType).reduce((sum,value)=>({
+    pending:sum.pending+value.pending,
+    total:sum.total+value.total
+  }),{pending:0,total:0});
+  const interestLine = (label,value,total=false)=>`
+    <div class="metric-line interest${total?' total':''}">
+      <span>${label}</span>
+      <span class="metric-interest-values"><span>Pending ${formatAmount(value.pending)}</span><span>Total ${formatAmount(value.total)}</span></span>
+    </div>
+  `;
 
   container.innerHTML = `
     <details class="metric-disclosure">
@@ -607,6 +643,23 @@ function renderOutstandingBreakdown(){
         <div class="metric-line total"><span>Total</span><span>${formatAmount(totalOutstanding)}</span></div>
       </div>
     </details>
+    <details class="metric-disclosure">
+      <summary>Estimated Interest by Maturity Year</summary>
+      <div class="metric-lines">
+        <div class="metric-line"><span></span><span class="metric-interest-values"><span>Pending</span><span>Total</span></span></div>
+        ${years.map(([year])=>interestLine(year==='Not set'?'No maturity date':year,interestByYear.get(year))).join('')}
+        ${interestLine('All loans',totalInterest,true)}
+      </div>
+    </details>
+    <details class="metric-disclosure">
+      <summary>Estimated Interest by Loan Type</summary>
+      <div class="metric-lines">
+        <div class="metric-line"><span></span><span class="metric-interest-values"><span>Pending</span><span>Total</span></span></div>
+        ${types.map(type=>interestLine(TYPE_META[type].label,interestByType[type])).join('')}
+        ${interestLine('All loans',totalInterest,true)}
+      </div>
+    </details>
+    <div class="loan-sub" style="margin-top:8px;">Interest figures are estimates based on recorded loan terms and payment assumptions. Revolving-loan totals are projected from the current balance.</div>
   `;
 }
 

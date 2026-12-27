@@ -40,6 +40,10 @@ textarea{min-height:110px;margin:8px 0;font-size:13px}
 .mrow{margin-bottom:10px}.mrow small{color:var(--mu)}
 .trk{height:6px;background:#0f1412;border-radius:3px;margin-top:4px;overflow:hidden}.trk i{display:block;height:100%;background:var(--mint);border-radius:3px}
 select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.row select{grid-column:1/-1;width:100%}
+#mx summary{color:var(--tx);font-size:14px;font-weight:600;margin:10px 0 8px}
+.catrow,.catadd{display:flex;gap:6px;margin-bottom:6px}.catadd{margin-top:8px}.catrow button,.catadd button{flex:none}
+.hint{font-size:12px;color:var(--mu);margin:6px 0 0}
 .empty{color:var(--mu);text-align:center;padding:18px 0}
 </style>
 </head>
@@ -48,7 +52,11 @@ select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--li
 
 <div class="card sum" id="sum"></div>
 
-<div class="card" id="mx"><div class="bill" style="margin-bottom:10px"><b>Spend by store</b><select id="mon" aria-label="Month"></select></div><div id="bars"></div></div>
+<div class="card" id="mx">
+  <div class="bill"><b>Spend</b><select id="mon" aria-label="Period"></select></div>
+  <details open><summary>Spend by store</summary><div id="bars"></div></details>
+  <details open><summary>Spend by category</summary><div id="cbars"></div></details>
+</div>
 
 <div class="bar">
   <button class="p" data-act="scan">📷 Scan bill</button>
@@ -63,11 +71,18 @@ select{font:inherit;background:#0f1412;color:var(--tx);border:1px solid var(--li
   <button data-act="parse">Parse text</button>
 </details>
 
+<details class="card" id="cm">
+  <summary>Manage categories</summary>
+  <div id="cats" style="margin-top:10px"></div>
+  <div class="catadd"><input id="cat-new" placeholder="New category" maxlength="40"><button data-act="addcat">Add</button></div>
+  <div class="hint">Rename by editing a name. Deleting a category leaves its items uncategorised.</div>
+</details>
+
 <div class="card" id="draft" hidden>
   <div class="two" id="fields"></div>
   <h3>Items</h3>
   <div id="rows"></div>
-  <button data-act="addrow">+ Add item</button>
+  <button data-act="addrow">+ Add item</button> <button data-act="mgcat">Manage categories</button>
   <div id="chk"></div>
   <div class="acts"><button class="p" data-act="save">Save bill</button><button data-act="cancel">Cancel</button></div>
 </div>
@@ -81,7 +96,11 @@ const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'
 const FIELDS=[['store','Store'],['place','Place / branch'],['date','Date','date'],['time','Time'],['billNo','Bill no.'],['pay','Paid by'],['saved','You saved on MRP ₹','num'],['gst','GST ₹','num'],['total','Bill total ₹','num']];
 const $=s=>document.querySelector(s);
 let bills=[];try{bills=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
-let draft=null,armed=null,tT,aT;
+let draft=null,armed=null,tT,aT,armedCat=null,aC;
+const CKEY='grocery_cats_v1',DEFC=['Groceries','Vegetables & Fruits','Dairy & Eggs','Household','Personal Care','Clothing','Stationery','Other'];
+let cats;try{cats=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}
+if(!Array.isArray(cats))cats=[...DEFC];
+const saveCats=()=>{try{localStorage.setItem(CKEY,JSON.stringify(cats))}catch(e){toast('Could not save categories (storage blocked)')}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(bills))}catch(e){toast('Could not save (storage blocked)')}};
 const inr=n=>Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fd=s=>{const p=(s||'').split('-');return p.length<3?'—':`${+p[2]}th ${M[p[1]-1]} ${p[0]}`};
@@ -145,7 +164,7 @@ function parse(text){
   const r3=(x,y,z)=>{let [q,r]=rateFirst===true?[y,x]:rateFirst===false?[x,y]:(x<=y?[x,y]:[y,x]);
     if(!close(q*r,z)&&close(x*y,z))[q,r]=[r,q];
     if(!close(q*r,z)&&q>0)r=z/q;return {q,r}};
-  const add=(n,q,r,a,mrp,d)=>{o.items.push({n,q:r3q(q),r:r2(r),a:r2(a),m:mrp>r?r2(mrp):'',d:d>0?r2(d):''})};
+  const add=(n,q,r,a,mrp,d)=>{o.items.push({n,q:r3q(q),r:r2(r),a:r2(a),m:mrp>r?r2(mrp):'',d:d>0?r2(d):'',c:''})};
   for(let i=0;i<lines.length;i++){
     const l=lines[i];
     if(/\b(qty|quantity)\b/i.test(l)&&/\b(rate|price)\b/i.test(l)){rateFirst=l.search(/\b(rate|price)\b/i)<l.search(/\b(qty|quantity)\b/i);pend=null;continue}
@@ -217,15 +236,31 @@ async function scan(file){
   }catch(e){try{w&&await w.terminate()}catch(_){}stat('');toast(e.message==='lib'?'Could not load reader — check internet':'Could not read this image')}
 }
 
+/* ---------- categories ---------- */
+function histCat(){const m={};[...bills].sort((a,b)=>a.date.localeCompare(b.date)).forEach(b=>b.items.forEach(i=>{if(i.c)m[i.n.toLowerCase()]=i.c}));return m}
+const catOpts=v=>`<option value="">Category…</option>`+(v&&!cats.includes(v)?`<option value="${esc(v)}" selected>${esc(v)}</option>`:'')+cats.map(c=>`<option value="${esc(c)}"${c===v?' selected':''}>${esc(c)}</option>`).join('');
+function renderCats(){
+  $('#cats').innerHTML=cats.length?cats.map((c,i)=>`<div class="catrow"><input data-ci="${i}" value="${esc(c)}" maxlength="40" aria-label="Category name"><button class="d${armedCat===c?' arm':''}" data-act="delcat" data-ci="${i}">${armedCat===c?'Tap again':'Delete'}</button></div>`).join(''):'<div class="empty">No categories yet — add one below.</div>';
+}
+function remap(fn){bills.forEach(b=>b.items.forEach(fn));if(draft)draft.items.forEach(fn)}
+function catsChanged(){saveCats();save();renderCats();if(draft){rows()}render()}
+function renameCat(i,v){
+  v=v.trim();const old=cats[i];
+  if(!v||v===old){renderCats();return}
+  if(cats.some((c,j)=>j!==i&&c.toLowerCase()===v.toLowerCase())){toast('That category already exists');renderCats();return}
+  cats[i]=v;remap(it=>{if(it.c===old)it.c=v});catsChanged();toast('Category renamed');
+}
+
 /* ---------- draft ---------- */
 $('#fields').innerHTML=FIELDS.map(([k,l,t])=>`<div><label>${l}</label><input data-f="${k}" id="f-${k}"${t==='date'?' type="date"':t==='num'?' inputmode="decimal"':''}></div>`).join('');
 function openDraft(d){
   draft=d;$('#draft').hidden=false;
   FIELDS.forEach(([k])=>$('#f-'+k).value=d[k]??'');
+  const h=histCat();d.items.forEach(i=>{if(!i.c)i.c=h[i.n.toLowerCase()]||''});
   rows();chk();$('#draft').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function rows(){
-  $('#rows').innerHTML=draft.items.map((it,i)=>`<div class="row" data-i="${i}"><input data-role="n" value="${esc(it.n)}" placeholder="Item" aria-label="Item"><input data-role="q" inputmode="decimal" value="${esc(it.q)}" placeholder="Qty" aria-label="Qty"><input data-role="r" inputmode="decimal" value="${esc(it.r)}" placeholder="Rate" aria-label="Rate"><input data-role="a" inputmode="decimal" value="${esc(it.a)}" placeholder="Amount (rate × qty)" aria-label="Amount"><button class="d" data-act="rm" aria-label="Remove item">✕</button></div>`).join('');
+  $('#rows').innerHTML=draft.items.map((it,i)=>`<div class="row" data-i="${i}"><input data-role="n" value="${esc(it.n)}" placeholder="Item" aria-label="Item"><input data-role="q" inputmode="decimal" value="${esc(it.q)}" placeholder="Qty" aria-label="Qty"><input data-role="r" inputmode="decimal" value="${esc(it.r)}" placeholder="Rate" aria-label="Rate"><input data-role="a" inputmode="decimal" value="${esc(it.a)}" placeholder="Amount (rate × qty)" aria-label="Amount"><button class="d" data-act="rm" aria-label="Remove item">✕</button><select data-role="c" aria-label="Category">${catOpts(it.c)}</select></div>`).join('');
 }
 function chk(){
   const sum=draft.items.reduce((s,i)=>s+num(i.a),0),t=num(draft.total),el=$('#chk');
@@ -244,11 +279,16 @@ function renderMetrics(){
   $('#mon').innerHTML=o('all','All time')+`<optgroup label="Year">${ys.map(y=>o(y,y+' (full year)')).join('')}</optgroup><optgroup label="Month">${ms.map(k=>o(k,M[+k.slice(5)-1]+' '+k.slice(0,4))).join('')}</optgroup>`;
   bars();
 }
-function bars(){
-  const g={},multi=mon.length!==7;
-  bills.filter(b=>mon==='all'||b.date.startsWith(mon)).forEach(b=>{const n=(b.store||'').trim()||'Other',k=n.toLowerCase(),x=g[k]=g[k]||{n,t:0,c:0,m:new Set()};x.t+=b.total;x.c++;x.m.add(b.date.slice(0,7))});
+function bl(g,u,multi){
   const a=Object.values(g).sort((x,y)=>y.t-x.t),tot=a.reduce((s,x)=>s+x.t,0);
-  $('#bars').innerHTML=a.length?a.map(x=>`<div class="mrow"><div class="bill"><span>${esc(x.n)} <small>· ${x.c} bill${x.c>1?'s':''}${multi&&x.m.size>1?' · avg ₹'+inr(x.t/x.m.size)+'/month':''}</small></span><b>₹${inr(x.t)}</b></div><div class="trk"><i style="width:${tot?Math.max(2,x.t/tot*100):0}%"></i></div></div>`).join('')+`<div class="meta">Total ₹${inr(tot)}</div>`:'<div class="empty">No bills in this period</div>';
+  return a.length?a.map(x=>`<div class="mrow"><div class="bill"><span>${esc(x.n)} <small>· ${x.c} ${u}${x.c>1?'s':''}${multi&&x.m.size>1?' · avg ₹'+inr(x.t/x.m.size)+'/month':''}</small></span><b>₹${inr(x.t)}</b></div><div class="trk"><i style="width:${tot?Math.max(2,x.t/tot*100):0}%"></i></div></div>`).join('')+`<div class="meta">Total ₹${inr(tot)}</div>`:'<div class="empty">Nothing in this period</div>';
+}
+function bars(){
+  const S={},C={},multi=mon.length!==7;
+  bills.filter(b=>mon==='all'||b.date.startsWith(mon)).forEach(b=>{
+    const ym=b.date.slice(0,7),n=(b.store||'').trim()||'Other',x=S[n.toLowerCase()]=S[n.toLowerCase()]||{n,t:0,c:0,m:new Set()};x.t+=b.total;x.c++;x.m.add(ym);
+    b.items.forEach(i=>{const cn=i.c||'Uncategorised',y=C[cn.toLowerCase()]=C[cn.toLowerCase()]||{n:cn,t:0,c:0,m:new Set()};y.t+=i.a;y.c++;y.m.add(ym)})});
+  $('#bars').innerHTML=bl(S,'bill',multi);$('#cbars').innerHTML=bl(C,'item',multi);
 }
 $('#mon').addEventListener('change',e=>{mon=e.target.value;bars()});
 
@@ -260,7 +300,7 @@ function render(){
   const s=[...bills].sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
   $('#list').innerHTML=s.length?s.map(b=>{
     const meta=[b.billNo&&'Bill no. '+esc(b.billNo),b.pay&&'Paid by '+esc(b.pay),b.gst&&'GST ₹'+inr(b.gst),b.saved&&'Saved ₹'+inr(b.saved)].filter(Boolean).join(' · ');
-    return `<div class="card"><div class="bill"><div><b>${esc(b.store||'Grocery')}</b>${b.place?` <small>· ${esc(b.place)}</small>`:''}<br><small>${fd(b.date)}${b.time?' · '+esc(b.time):''} · ${b.items.length} items</small></div><b style="color:var(--mint)">₹${inr(b.total)}</b></div>${meta?`<div class="meta">${meta}</div>`:''}<details><summary>Items</summary><div class="items">${b.items.map(i=>`<div><span>${esc(i.n)}<small>${i.q} × ₹${inr(i.r)}${i.m?' · MRP ₹'+inr(i.m):''}</small></span><span>₹${inr(i.a)}</span></div>`).join('')}</div></details><div class="acts"><button data-act="edit" data-id="${b.id}">Edit</button><button class="d${armed===b.id?' arm':''}" data-act="del" data-id="${b.id}">${armed===b.id?'Tap again':'Delete'}</button></div></div>`}).join(''):'<div class="empty">No bills yet — tap “Scan bill” to start.</div>';
+    return `<div class="card"><div class="bill"><div><b>${esc(b.store||'Grocery')}</b>${b.place?` <small>· ${esc(b.place)}</small>`:''}<br><small>${fd(b.date)}${b.time?' · '+esc(b.time):''} · ${b.items.length} items</small></div><b style="color:var(--mint)">₹${inr(b.total)}</b></div>${meta?`<div class="meta">${meta}</div>`:''}<details><summary>Items</summary><div class="items">${b.items.map(i=>`<div><span>${esc(i.n)}<small>${i.q} × ₹${inr(i.r)}${i.m?' · MRP ₹'+inr(i.m):''}${i.c?' · '+esc(i.c):''}</small></span><span>₹${inr(i.a)}</span></div>`).join('')}</div></details><div class="acts"><button data-act="edit" data-id="${b.id}">Edit</button><button class="d${armed===b.id?' arm':''}" data-act="del" data-id="${b.id}">${armed===b.id?'Tap again':'Delete'}</button></div></div>`}).join(''):'<div class="empty">No bills yet — tap “Scan bill” to start.</div>';
 }
 
 /* ---------- events (delegated) ---------- */
@@ -272,16 +312,28 @@ document.addEventListener('input',e=>{
     chk()}
 });
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)scan(f)});
+function addCat(){
+  const el=$('#cat-new'),v=el.value.trim();if(!v)return toast('Type a category name');
+  if(cats.some(c=>c.toLowerCase()===v.toLowerCase()))return toast('That category already exists');
+  cats.push(v);el.value='';saveCats();renderCats();if(draft)rows();toast('Category added');
+}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ci!==undefined&&t.tagName==='INPUT')renameCat(+t.dataset.ci,t.value)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='cat-new'){e.preventDefault();addCat()}});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
   if(a==='scan')$('#file').click();
-  else if(a==='manual')openDraft({id:null,store:'',place:'',date:today(),time:'',billNo:'',pay:'',saved:'',gst:'',total:'',items:[{n:'',q:'1',r:'',a:''}]});
+  else if(a==='manual')openDraft({id:null,store:'',place:'',date:today(),time:'',billNo:'',pay:'',saved:'',gst:'',total:'',items:[{n:'',q:'1',r:'',a:'',c:''}]});
   else if(a==='parse'){const t=$('#txt').value.trim();if(!t)return toast('Nothing to parse');openDraft(parse(t));if(!draft.items.length)toast('No items found')}
-  else if(a==='addrow'){draft.items.push({n:'',q:'1',r:'',a:''});rows();chk();const r=$('#rows').lastElementChild;r&&r.querySelector('input').focus()}
+  else if(a==='addrow'){draft.items.push({n:'',q:'1',r:'',a:'',c:''});rows();chk();const r=$('#rows').lastElementChild;r&&r.querySelector('input').focus()}
   else if(a==='rm'){draft.items.splice(+b.closest('.row').dataset.i,1);rows();chk()}
+  else if(a==='mgcat'){$('#cm').open=true;$('#cm').scrollIntoView({behavior:'smooth',block:'start'})}
+  else if(a==='addcat')addCat();
+  else if(a==='delcat'){const c=cats[+b.dataset.ci];
+    if(armedCat===c){cats=cats.filter(x=>x!==c);armedCat=null;remap(it=>{if(it.c===c)it.c=''});catsChanged();toast('Category deleted')}
+    else{armedCat=c;renderCats();toast('Tap again to delete');clearTimeout(aC);aC=setTimeout(()=>{armedCat=null;renderCats()},3000)}}
   else if(a==='cancel'){draft=null;$('#draft').hidden=true}
   else if(a==='save'){
-    const items=draft.items.filter(i=>i.n.trim()||num(i.a)).map(i=>{const q=num(i.q)||1,a=num(i.a);return {n:i.n.trim()||'Item',q,r:num(i.r)||(q?a/q:a),a,m:num(i.m)||0,d:num(i.d)||0}});
+    const items=draft.items.filter(i=>i.n.trim()||num(i.a)).map(i=>{const q=num(i.q)||1,a=num(i.a);return {n:i.n.trim()||'Item',q,r:num(i.r)||(q?a/q:a),a,m:num(i.m)||0,d:num(i.d)||0,c:i.c||''}});
     if(!items.length)return toast('Add at least one item');
     const sum=items.reduce((s,i)=>s+i.a,0),bn=(draft.billNo||'').trim();
     if(bn&&bills.some(x=>x.billNo===bn&&x.id!==draft.id))return toast('A bill with this bill no. is already saved');
@@ -289,12 +341,13 @@ document.addEventListener('click',e=>{
     const k=bills.findIndex(x=>x.id===bill.id);k>=0?bills[k]=bill:bills.push(bill);
     save();draft=null;$('#draft').hidden=true;render();toast('Bill saved');
   }
-  else if(a==='edit'){const x=bills.find(v=>v.id===id);if(x)openDraft({id:x.id,store:x.store,place:x.place||'',date:x.date,time:x.time||'',billNo:x.billNo||'',pay:x.pay||'',saved:x.saved?String(x.saved):'',gst:x.gst?String(x.gst):'',total:String(x.total),items:x.items.map(i=>({n:i.n,q:String(i.q),r:String(Math.round(i.r*100)/100),a:String(i.a),m:i.m||'',d:i.d||''}))})}
+  else if(a==='edit'){const x=bills.find(v=>v.id===id);if(x)openDraft({id:x.id,store:x.store,place:x.place||'',date:x.date,time:x.time||'',billNo:x.billNo||'',pay:x.pay||'',saved:x.saved?String(x.saved):'',gst:x.gst?String(x.gst):'',total:String(x.total),items:x.items.map(i=>({n:i.n,q:String(i.q),r:String(Math.round(i.r*100)/100),a:String(i.a),m:i.m||'',d:i.d||'',c:i.c||''}))})}
   else if(a==='del'){
     if(armed===id){bills=bills.filter(v=>v.id!==id);armed=null;save();render();toast('Bill deleted')}
     else{armed=id;render();toast('Tap again to delete');clearTimeout(aT);aT=setTimeout(()=>{armed=null;render()},3000)}
   }
 });
+renderCats();
 render();
 </script>
 </body>

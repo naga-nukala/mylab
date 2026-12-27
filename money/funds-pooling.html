@@ -76,7 +76,7 @@
   .hn{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .hn.ph{color:var(--muted);font-weight:400}
   .ha{font-size:15px;font-weight:700;white-space:nowrap}
-  .r2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+  .r2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;margin-top:4px}
   .cum{font-size:12px;color:var(--muted)} .cum b{color:var(--mint);font-weight:600}
   .acts{display:flex;gap:6px}
   .bd{display:none;margin:10px 0 0 6px}
@@ -221,7 +221,8 @@
       '<div class="main"><div class="r1" data-action="edit"><span class="num">'+(i+1)+'</span>'+
       '<span class="hn" data-role="hname"></span><span class="ha" data-role="hamt"></span></div>'+
       '<div class="r2"><span class="cum" data-role="cum"></span>'+
-      '<div class="acts"><button data-action="edit" data-role="editbtn">'+(o?'Done':'Edit')+'</button>'+
+      '<div class="acts"><button data-action="dup" title="Duplicate" aria-label="Duplicate step">⧉</button>'+
+      '<button data-action="edit" data-role="editbtn">'+(o?'Done':'Edit')+'</button>'+
       '<button class="del" data-action="del">Delete</button></div></div></div></div>'+
       '<div class="bd">'+
       '<input data-role="name" list="opts" placeholder="Name (e.g. Gold Loan)" value="'+esc(s.name)+'">'+
@@ -315,6 +316,12 @@
       row.querySelector('[data-role=editbtn]').textContent=on?'Done':'Edit';
       if(on){var st=d.steps[i],f=!st.name?'name':(!st.amount?'amount':'');
         if(f)row.querySelector('[data-role='+f+']').focus();}
+    }else if(act==='dup'&&row){
+      disarm();var src=d.steps[i];
+      d.steps.splice(i+1,0,{id:uid(),name:src.name,amount:src.amount,notes:src.notes});
+      open={};save();build();toast('Step duplicated');
+      var nr=listEl.querySelectorAll('.step')[i+1];
+      if(nr)nr.scrollIntoView({block:'nearest',behavior:'smooth'});
     }else if(act==='del'&&row){
       var sid=d.steps[i].id;
       if(armed===sid){disarm();d.steps.splice(i,1);delete open[sid];save();build();toast('Step deleted');}
