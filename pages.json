@@ -26,8 +26,9 @@
   
   ],
   "passions": [
+  { "name": "My Dashboard", "file": "dashboard.html" },
   { "name": "Quick Ideas", "file": "quick-ideas.html" },
-  { "name": "Day Planner", "file": "day-planner.html" },
+  { "name": "Day Planner", "file": "tasks-planner.html" },
   { "name": "Books Tracker", "file": "books.html" },
   { "name": "Travel Checklist", "file": "travel-checklist.html" },
   { "name": "21 Days Habit Tracker", "file": "habit-tracker.html" }

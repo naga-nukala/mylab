@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<title>My Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0f172a;--card:#1e293b;--mint:#a7e8c5;--coral:#ff8c70;--text:#e2e8f0;--muted:#94a3b8;--line:#334155}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--mint)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{width:min(1100px,100%);margin:0 auto;padding:20px 16px 48px}
+.back{display:inline-block;margin-bottom:12px;text-decoration:none}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
+.sub{color:var(--muted);font-size:13px;margin:6px 0 0}
+.period{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.period button,.period input{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 11px}
+.period button[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:rgba(167,232,197,.1)}
+.period input{width:148px}
+.period input[type=number]{width:100px}
+.section-title{font-size:16px;margin:22px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px}
+.tile{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;min-height:145px}
+.tile-head{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.02em}
+.tile-icon{font-size:18px}
+.value{font-size:22px;font-weight:750;line-height:1.25;margin:12px 0 4px;overflow-wrap:anywhere}
+.detail{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.detail ul{padding-left:17px;margin:5px 0}
+.detail li{margin:3px 0}
+.tile-action{margin-top:auto;padding-top:12px;font-size:12px;text-decoration:none}
+.tile-action:hover{text-decoration:underline}
+.empty{color:var(--muted);font-size:13px;margin:12px 0 4px}
+.summary{margin-top:16px;padding:13px 15px;border:1px solid rgba(167,232,197,.28);border-radius:12px;background:rgba(167,232,197,.06)}
+.summary strong{color:var(--mint)}
+.summary small{display:block;color:var(--muted);margin-top:3px}
+.status{color:var(--coral)}
+@media(max-width:520px){.wrap{padding:16px 12px 36px}.tile{min-height:132px}.period{width:100%}.period button{flex:1}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="../index.html">← Home</a>
+  <header>
+    <div>
+      <h1>My Dashboard</h1>
+      <p class="sub" id="periodLabel">Your day, at a glance.</p>
+    </div>
+    <nav class="period" aria-label="Dashboard period">
+      <button type="button" data-period="day" aria-pressed="true">Daily</button>
+      <button type="button" data-period="month" aria-pressed="false">Monthly</button>
+      <button type="button" data-period="year" aria-pressed="false">Yearly</button>
+      <input id="monthPicker" type="month" aria-label="Choose month" hidden>
+      <input id="yearPicker" type="number" min="1900" max="2200" step="1" aria-label="Choose year" hidden>
+    </nav>
+  </header>
+  <p class="sub">Tiles read the existing trackers on this device. Choose “Update” on a tile to add or edit its source data.</p>
+  <h2 class="section-title">Daily life</h2>
+  <section class="grid" id="lifeTiles" aria-live="polite"></section>
+  <h2 class="section-title">Money</h2>
+  <section class="grid" id="moneyTiles" aria-live="polite"></section>
+  <div class="summary" id="moneySummary" hidden></div>
+</main>
+<script>
+(() => {
+  'use strict';
+
+  const SOURCES = {
+    birthdays: 'important-dates.html',
+    tasks: 'tasks-planner.html',
+    timezone: '../health/time-zone.html',
+    cycle: '../health/menstrual-cycle.html',
+    autodebit: '../money/autodebit-tracker.html',
+    sim: '../money/sim-tracker.html',
+    grocery: '../money/grocery-bills.html',
+    investments: '../money/micro-investment-tracker.html',
+    books: 'books.html',
+    ideas: 'quick-ideas.html'
+  };
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const $ = id => document.getElementById(id);
+  const now = new Date();
+  let selectedDate = dateKey(now);
+  let period = 'day';
+
+  function dateKey(date) {
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  }
+  function parseDate(value) {
+    if (typeof value !== 'string') return null;
+    let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (match) return validDate(+match[1], +match[2], +match[3]);
+    match = value.match(/^(\d{1,2})-(\d{1,2})(?:-(\d{4}))?$/);
+    if (match) {
+      const currentYear = now.getFullYear();
+      return validDate(match[3] ? +match[3] : currentYear, +match[2], +match[1]);
+    }
+    match = value.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s+(\d{4})$/i);
+    if (match) {
+      const month = MONTH_NAMES.findIndex(name => name.toLowerCase().startsWith(match[2].toLowerCase()));
+      if (month >= 0) return validDate(+match[3], month + 1, +match[1]);
+    }
+    return null;
+  }
+  function validDate(year, month, day) {
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    return dateKey(date);
+  }
+  function periodRange() {
+    const [year, month, day] = selectedDate.split('-').map(Number);
+    if (period === 'day') return [selectedDate, selectedDate];
+    if (period === 'month') {
+      const last = new Date(year, month, 0).getDate();
+      return [year + '-' + String(month).padStart(2, '0') + '-01', year + '-' + String(month).padStart(2, '0') + '-' + String(last).padStart(2, '0')];
+    }
+    return [year + '-01-01', year + '-12-31'];
+  }
+  function inRange(value, range) {
+    const date = parseDate(value);
+    return !!date && date >= range[0] && date <= range[1];
+  }
+  function readStore(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return { value: fallback, hasData: false, error: '' };
+      return { value: JSON.parse(raw), hasData: true, error: '' };
+    } catch (error) {
+      return { value: fallback, hasData: false, error: error.message || 'Browser storage is unavailable.' };
+    }
+  }
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  }
+  function money(value) {
+    return '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+  function hours(value) {
+    return (Math.round(Number(value || 0) * 100) / 100).toLocaleString('en-IN') + 'h';
+  }
+  function tile(title, icon, value, detail, source, empty, error) {
+    const content = error
+      ? `<p class="empty status">Could not read tracker data: ${esc(error)}</p>`
+      : empty
+        ? `<p class="empty">${esc(empty)}</p>`
+        : `<div class="value">${value}</div>${detail ? `<div class="detail">${detail}</div>` : ''}`;
+    return `<article class="tile">
+      <div class="tile-head"><span class="tile-icon" aria-hidden="true">${icon}</span>${esc(title)}</div>
+      ${content}
+      <a class="tile-action" href="${source}">Update / open tracker →</a>
+    </article>`;
+  }
+  function records(store, getItems) {
+    if (store.error) return { items: [], error: store.error };
+    const items = getItems(store.value);
+    if (Array.isArray(items)) return { items, error: '' };
+    return { items: [], error: store.hasData ? 'Saved tracker data has an unexpected format.' : '' };
+  }
+  function periodLabel(range) {
+    if (period === 'day') return new Date(range[0] + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    if (period === 'month') return new Date(range[0] + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    return range[0].slice(0, 4);
+  }
+  function matchingHours(log, range, predicate) {
+    let total = 0, activeDays = 0, anyLog = false;
+    Object.keys(log || {}).forEach(date => {
+      if (!inRange(date, range)) return;
+      const day = log[date] || {};
+      let dayTotal = 0;
+      Object.values(day.done || {}).forEach(record => {
+        if (Array.isArray(record) && predicate(String(record[0] || ''))) dayTotal += Number(record[1]) || 0;
+      });
+      Object.keys(day.man || {}).forEach(tag => {
+        if (predicate(tag)) dayTotal += Number(day.man[tag]) || 0;
+      });
+      if (dayTotal) { total += dayTotal; activeDays++; anyLog = true; }
+    });
+    return { total, activeDays, anyLog };
+  }
+  function render() {
+    const range = periodRange();
+    $('periodLabel').textContent = periodLabel(range) + ' · Daily-life metrics and period totals';
+    const dateStore = readStore('dates_v1', {});
+    const dateRecords = records(dateStore, value => value && value.items);
+    const dates = dateRecords.items;
+    const birthdayItems = dates.filter(item => item && item.type === 'bday' && parseDate(item.date));
+    const birthdays = birthdayItems.filter(item => {
+      const parsed = item.date.split(/[-\/.,\s]+/).filter(Boolean);
+      const month = Number(parsed[1]), day = Number(parsed[0]);
+      return period === 'day'
+        ? range[0].slice(5, 7) === String(month).padStart(2, '0') && Number(range[0].slice(8, 10)) === day
+        : birthdayItems.length > 0 && (period === 'month' ? Number(range[0].slice(5, 7)) === month : true);
+    });
+    const birthdayDetail = birthdays.length
+      ? `<ul>${birthdays.slice(0, 4).map(item => `<li>${esc(item.name)}</li>`).join('')}</ul>`
+      : '';
+    const dateErr = dateRecords.error;
+
+    const taskStore = readStore('as_dayplanner_v1', {});
+    const taskDays = taskStore.value && taskStore.value.days && typeof taskStore.value.days === 'object' && !Array.isArray(taskStore.value.days) ? taskStore.value.days : {};
+    const taskError = taskStore.error || (taskStore.hasData && (!taskStore.value || !taskStore.value.days || typeof taskStore.value.days !== 'object' || Array.isArray(taskStore.value.days)) ? 'Saved tracker data has an unexpected format.' : '');
+    const pendingTasks = Object.keys(taskDays).filter(date => inRange(date, range)).reduce((all, date) => {
+      return all.concat((Array.isArray(taskDays[date]) ? taskDays[date] : []).filter(task => task && !task.done));
+    }, []);
+
+    const tzStore = readStore('tz_v1', {});
+    const tz = tzStore.value && typeof tzStore.value === 'object' ? tzStore.value : {};
+    const log = tz.log && typeof tz.log === 'object' ? tz.log : {};
+    const tzError = tzStore.error || (tzStore.hasData && (!tzStore.value || typeof tzStore.value !== 'object' || !tzStore.value.log || typeof tzStore.value.log !== 'object') ? 'Saved tracker data has an unexpected format.' : '');
+    const passion = matchingHours(log, range, tag => /passion/i.test(tag));
+    const relationships = matchingHours(log, range, tag => /relationship/i.test(tag));
+    const sleep = matchingHours(log, range, tag => /sleep/i.test(tag));
+    const office = matchingHours(log, range, tag => /office/i.test(tag));
+    const leaked = matchingHours(log, range, tag => /leak|waste/i.test(tag));
+    const reviewEntries = Object.keys(log).filter(date => inRange(date, range)).flatMap(date => {
+      const review = log[date] && log[date].rv || {};
+      return Object.keys(review).filter(name => /learn|moment/i.test(name) && String(review[name] || '').trim())
+        .map(name => ({ date, name, value: review[name] }));
+    });
+    const reviewDetail = reviewEntries.length
+      ? `<ul>${reviewEntries.slice(0, 3).map(entry => `<li>${esc(MONTHS[Number(entry.date.slice(5,7)) - 1])} ${Number(entry.date.slice(8,10))} · ${esc(entry.name)}: ${esc(entry.value)}</li>`).join('')}</ul>`
+      : '';
+
+    const cycleStore = readStore('as_menstrual_v1', {});
+    const cycle = cycleStore.value && Array.isArray(cycleStore.value.entries) ? cycleStore.value : null;
+    let cycleText = '';
+    if (cycle && cycle.entries.length) {
+      const starts = cycle.entries.map(entry => parseDate(entry.start)).filter(Boolean).sort();
+      if (starts.length) {
+        const gaps = [];
+        for (let i = 1; i < starts.length; i++) gaps.push((new Date(starts[i] + 'T00:00:00') - new Date(starts[i - 1] + 'T00:00:00')) / 86400000);
+        const avg = cycle.fixed === 'true' || !gaps.length ? Number(cycle.defCycle) || 28 : Math.round(gaps.slice(-6).reduce((sum, gap) => sum + gap, 0) / Math.min(gaps.length, 6));
+        const next = new Date(starts[starts.length - 1] + 'T00:00:00');
+        next.setDate(next.getDate() + avg);
+        const daysLeft = Math.ceil((next - new Date(dateKey(now) + 'T00:00:00')) / 86400000);
+        cycleText = daysLeft >= 0 ? `${daysLeft} days` : `${Math.abs(daysLeft)} days past estimate`;
+      }
+    }
+    const cycleError = cycleStore.error || (cycleStore.hasData && (!cycleStore.value || !Array.isArray(cycleStore.value.entries)) ? 'Saved tracker data has an unexpected format.' : '');
+
+    const ideaStore = readStore('as_ideas_v1', {});
+    const ideas = records(ideaStore, value => value && value.items);
+    const pendingIdeas = ideas.items.filter(item => item && item.isTask && item.status === 'pending');
+
+    const bookStore = readStore('as_books_v1', {});
+    const books = records(bookStore, value => value && value.books);
+    const readingBooks = books.items.filter(book => book && Array.isArray(book.tags) && book.tags.some(tag => /^(reading|currently reading|in progress)$/i.test(tag)));
+
+    const paymentStore = readStore('autodebit_tracker_entries', []);
+    const payments = Array.isArray(paymentStore.value) ? paymentStore.value : [];
+    const paymentError = paymentStore.error || (paymentStore.hasData && !Array.isArray(paymentStore.value) ? 'Saved tracker data has an unexpected format.' : '');
+    const paidToday = payments.flatMap(payment => (payment && Array.isArray(payment.history) ? payment.history : []).map(record => typeof record === 'string' ? { dueDate: record, amount: payment.amount } : record))
+      .filter(record => record && inRange(record.dueDate, range));
+    const debitTotal = paidToday.reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+
+    const simStore = readStore('sim_tracker_entries', []);
+    const sims = Array.isArray(simStore.value) ? simStore.value : [];
+    const simError = simStore.error || (simStore.hasData && !Array.isArray(simStore.value) ? 'Saved tracker data has an unexpected format.' : '');
+    const expiries = sims.map(sim => {
+      if (!sim) return null;
+      const recharged = parseDate(sim.lastRecharge);
+      if (!recharged) return null;
+      const expiry = new Date(recharged + 'T00:00:00');
+      expiry.setDate(expiry.getDate() + (Number(sim.validityDays) || 0));
+      const iso = dateKey(expiry);
+      return { name: sim.member || sim.carrier || 'SIM', expiry: iso, left: Math.ceil((expiry - new Date(dateKey(now) + 'T00:00:00')) / 86400000) };
+    }).filter(Boolean).sort((a, b) => a.left - b.left);
+
+    const groceryStore = readStore('grocery_bills_v1', []);
+    const bills = Array.isArray(groceryStore.value) ? groceryStore.value.filter(bill => bill && inRange(bill.date, range)) : [];
+    const groceryError = groceryStore.error || (groceryStore.hasData && !Array.isArray(groceryStore.value) ? 'Saved tracker data has an unexpected format.' : '');
+    const groceryTotal = bills.reduce((sum, bill) => sum + (Number(bill.total) || 0), 0);
+
+    const investmentStore = readStore('micro_invest_destinations', []);
+    const investments = Array.isArray(investmentStore.value) ? investmentStore.value.filter(item => item && inRange(item.date, range)) : [];
+    const investmentError = investmentStore.error || (investmentStore.hasData && !Array.isArray(investmentStore.value) ? 'Saved tracker data has an unexpected format.' : '');
+    const investedTotal = investments.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const moneySourceErrors = paymentError || groceryError || investmentError;
+    const moneyActivityExists = paidToday.length || bills.length || investments.length;
+
+    const avgDetail = result => period === 'day'
+      ? 'Logged for this day'
+      : `${hours(result.total)} total · ${hours(result.activeDays ? result.total / result.activeDays : 0)} per logged day`;
+    const avgTile = (title, icon, result, source) => tile(
+      title, icon, result.anyLog ? hours(result.activeDays ? result.total / result.activeDays : result.total) : '',
+      avgDetail(result), source, result.anyLog ? '' : 'No hours logged for this tag in this period.', tzStore.error
+    );
+    const life = [
+      tile('Birthdays', '🎂', `${birthdays.length} birthday${birthdays.length === 1 ? '' : 's'}`, birthdayDetail, SOURCES.birthdays, birthdays.length ? '' : 'No birthday listed for this period.', dateErr),
+      tile('Pending Day Planner tasks', '✓', `${pendingTasks.length} pending`, '', SOURCES.tasks, taskStore.hasData ? '' : 'No planner data found yet.', taskError),
+      avgTile('Passions · average time', '✨', passion, SOURCES.timezone),
+      avgTile('Relationships · average time', '💛', relationships, SOURCES.timezone),
+      tile('Moments & learning', '💡', `${reviewEntries.length} note${reviewEntries.length === 1 ? '' : 's'}`, reviewDetail, SOURCES.timezone, reviewEntries.length ? '' : 'No Moments/Learn review entries found. Add review tags in Time Zone.', tzError),
+      tile('Next menstrual cycle', '🌙', cycleText, 'Estimate from logged cycle starts.', SOURCES.cycle, cycleText ? '' : 'No cycle history found yet.', cycleError),
+      tile('Sleep & office hours', '🕒',
+        sleep.anyLog || office.anyLog ? `${hours(sleep.total)} sleep · ${hours(office.total)} office` : '',
+        `Selected period · ${period === 'day' ? 'day total' : 'hours total'}`, SOURCES.timezone,
+        sleep.anyLog || office.anyLog ? '' : 'No sleep or office hours logged in this period.', tzError),
+      tile('Leaked hours', '⏳', leaked.anyLog ? hours(leaked.total) : '',
+        'Uses Time Zone tags containing “leak” or “waste”.', SOURCES.timezone,
+        leaked.anyLog ? '' : 'No matching Time Zone tag or hours found. Add a leak/waste tag there.', tzError),
+      tile('Currently reading', '📚',
+        readingBooks.length ? readingBooks.slice(0, 2).map(book => esc(book.title)).join('<br>') : '',
+        readingBooks.length ? 'Books tagged Reading, Currently Reading, or In Progress.' : '',
+        SOURCES.books, readingBooks.length ? '' : 'Tag an in-progress book “Reading” in Books to show it here.', bookStore.error),
+      tile('Pending ideas to close', '📝', `${pendingIdeas.length} pending`, '',
+        SOURCES.ideas, ideaStore.hasData ? '' : 'No Quick Ideas data found yet.', ideaStore.error)
+    ];
+    $('lifeTiles').innerHTML = life.join('');
+
+    const expiryBody = expiries.length
+      ? `<div class="value">${expiries.slice(0, 2).map(item => `${esc(item.name)} · ${item.left < 0 ? 'expired' : item.left + 'd'}`).join('<br>')}</div><div class="detail">${expiries.slice(0, 2).map(item => `${esc(item.expiry)}`).join(' · ')}</div>`
+      : '';
+    const moneyTiles = [
+      tile('Auto-debits paid', '💳', paidToday.length ? money(debitTotal) : '',
+        paidToday.length ? `${paidToday.length} payment${paidToday.length === 1 ? '' : 's'} recorded` : '',
+        SOURCES.autodebit, paidToday.length ? '' : 'No payments marked paid in this period.', paymentError),
+      tile('SIM recharge expiry', '📱', expiryBody, '',
+        SOURCES.sim, expiries.length ? '' : 'No SIM recharge details found.', simError),
+      tile('Grocery bills', '🛒', bills.length ? money(groceryTotal) : '',
+        bills.length ? `${bills.length} bill${bills.length === 1 ? '' : 's'} in this period` : '',
+        SOURCES.grocery, bills.length ? '' : 'No grocery bills in this period.', groceryError),
+      tile('Amount invested', '🌱', investments.length ? money(investedTotal) : '',
+        investments.length ? `${investments.length} investment record${investments.length === 1 ? '' : 's'} in this period` : '',
+        SOURCES.investments, investments.length ? '' : 'No investments in this period.', investmentError)
+    ];
+    $('moneyTiles').innerHTML = moneyTiles.join('');
+
+    const summary = $('moneySummary');
+    summary.hidden = !moneyActivityExists && !moneySourceErrors;
+    if (!summary.hidden) {
+      const total = debitTotal + groceryTotal + investedTotal;
+      const label = moneySourceErrors ? (moneyActivityExists ? 'Partial tracked money activity' : 'Combined total unavailable') : 'Combined tracked money activity';
+      summary.innerHTML = `<strong>${label}${moneyActivityExists ? ': ' + money(total) : ''}</strong><small>Auto-debits paid + grocery bills + investments for this period. This is a simple sum; overlapping records may count twice.${moneySourceErrors ? ' One or more source totals could not be read; see the affected tiles.' : ''}</small>`;
+    }
+    document.querySelectorAll('[data-period]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.period === period)));
+    $('monthPicker').hidden = period !== 'month';
+    $('yearPicker').hidden = period !== 'year';
+  }
+
+  document.querySelectorAll('[data-period]').forEach(button => {
+    button.addEventListener('click', () => {
+      period = button.dataset.period;
+      render();
+    });
+  });
+  $('monthPicker').value = selectedDate.slice(0, 7);
+  $('yearPicker').value = selectedDate.slice(0, 4);
+  $('monthPicker').addEventListener('change', event => {
+    if (event.target.value) { selectedDate = event.target.value + '-01'; render(); }
+  });
+  $('yearPicker').addEventListener('change', event => {
+    const year = Number(event.target.value);
+    if (year >= 1900 && year <= 2200) { selectedDate = year + '-01-01'; render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
