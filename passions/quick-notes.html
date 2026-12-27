@@ -344,10 +344,18 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#app').cl
 
 /* keep the layout inside the visible area when the on-screen keyboard opens */
 $('#tools').addEventListener('mousedown',function(e){e.preventDefault()});
-var vv=window.visualViewport,ap=$('#app');
-function fit(){if(vv){ap.style.height=vv.height+'px';ap.style.top=vv.offsetTop+'px'}if(window.scrollY)window.scrollTo(0,0)}
-if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}
-document.addEventListener('focusin',function(){[0,120,350,700].forEach(function(d){setTimeout(fit,d)})});
+var vv=window.visualViewport,ap=$('#app'),raf=0,until=0;
+function fit(){
+ if(vv){ap.style.height=vv.height+'px';ap.style.top='0px';
+  ap.style.transform=(vv.offsetTop||vv.offsetLeft)?'translate3d('+vv.offsetLeft+'px,'+vv.offsetTop+'px,0)':''}
+ if(window.scrollY||window.scrollX)window.scrollTo(0,0)}
+function typing(){var a=document.activeElement;return !!a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')}
+function loop(){fit();raf=(Date.now()<until||typing())?requestAnimationFrame(loop):0}
+function kick(ms){until=Date.now()+ms;if(!raf)raf=requestAnimationFrame(loop)}
+if(vv){vv.addEventListener('resize',function(){kick(500)});vv.addEventListener('scroll',function(){kick(500)});fit()}
+document.addEventListener('focusin',function(){kick(1500)});
+document.addEventListener('focusout',function(){kick(900)});
+window.addEventListener('scroll',function(){window.scrollTo(0,0)});
 $('#rel').addEventListener('toggle',function(e){var d=e.target;if(d.dataset&&d.dataset.sec){S[d.dataset.sec]=d.open;save()}},true);
 /* start */
 if(fresh&&!S.notes.length){
