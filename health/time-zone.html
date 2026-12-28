@@ -25,7 +25,7 @@ table{border-collapse:collapse;font-size:13px;white-space:nowrap}td,th{padding:6
 <div class="card"><div id="scope"></div><div id="list"></div></div>
 <div class="card"><h2>DS Review</h2><p class="h">Fills from ticked blocks that have a review field. You can also type here.</p><div id="rv"></div><details style="margin:8px 0"><summary>Manage review tags</summary><div id="rvm"></div><div class="fl" style="margin-top:8px"><input id="nr" placeholder="e.g. Meditation (min)"><button id="nra">Add</button></div></details><a href="#day">All day-wise reviews</a></div>
 <div class="card"><h2>Download &amp; clear</h2><p class="h">Uses the date you are viewing. Clear removes that period's ticks, review notes, manual hours and blocks.</p><div class="fl" style="align-items:center"><select id="ps" aria-label="Period"><option value="d">This day</option><option value="m" selected>This month</option><option value="y">This year</option></select><label class="fl" style="align-items:center;gap:4px;font-size:14px"><input type="checkbox" id="pall"> all blocks</label><button class="g" id="pdl">Download</button><button class="g x" id="pcl">Clear</button></div></div>
-<div class="card"><h2>Backup &amp; share</h2><div class="fl"><button class="g" id="ex">Export JSON</button><button class="g" id="im">Import &amp; merge</button><button class="g x" id="ir">Import &amp; replace</button></div><p class="h" style="margin:8px 0 0">Merge updates templates that already have the same name. Your logged days are kept.</p><input type="file" id="fi" accept=".json,application/json" hidden></div>
+<div class="card"><h2>Backup &amp; share</h2><div class="fl"><button class="g" id="ex">Export JSON</button><button class="g" id="im">Import &amp; merge</button><button class="g x" id="ir">Import &amp; replace</button><button class="g" id="iu" hidden>Undo last replace/clear</button></div><p class="h" style="margin:8px 0 0">Merge updates templates that already have the same name. Your logged days are kept.</p><input type="file" id="fi" accept=".json,application/json" hidden></div>
 </section>
 <section id="v-main" hidden><div class="card"><h2>Hours by tag <input id="myr" type="number" style="width:84px" aria-label="Year"></h2><p class="h">Hours come from the blocks you tick on the planner, plus any manual entries.</p><div id="tot"></div></div>
 <div class="card"><h2>Add hours manually</h2><p class="h">For time you did not tick on the planner. Pick a tag, a date and the hours.</p><div class="fl"><select id="mt"></select><input id="md" type="date"><input id="mh" type="number" step="0.25" min="0" placeholder="hours" style="width:90px"><button id="ma">Add</button></div></div>
@@ -44,10 +44,11 @@ const K='tz_v1',$=s=>document.querySelector(s);
 let D;try{D=JSON.parse(localStorage.getItem(K))||{}}catch(e){D={}}
 D.tags=D.tags||['goal-sleep','goal-mundane','goal-passion','goal-health','goal-parenting','goal-career','goal-relationships','goal-office'];D.log=D.log||{};
 const KEEP=new Set();
+const snapUndo=()=>{try{localStorage.setItem('tz_undo',JSON.stringify(D))}catch(e){}};
 const okSave=()=>{try{localStorage.setItem(K,JSON.stringify(D));return true}catch(e){return false}};
 const cand=()=>Object.keys(D.log).filter(d=>d!=iso(new Date())&&!KEEP.has(d)).sort();
 const save=()=>{if(okSave()){const sp=$('#sp');if(sp)sp.hidden=true;return true}return freeUp()};
-function freeUp(){let n=0;
+function freeUp(){let n=0;try{localStorage.removeItem('tz_undo')}catch(e){}if(okSave())return true;
 for(const d of cand()){const L=D.log[d];if(L.ov||L.bv){delete L.ov;delete L.ovk;delete L.bv;n++;if(okSave()){const sp=$('#sp');if(sp)sp.hidden=true;toast('Storage was full: freed block details of '+n+' old day(s). Hours and review notes are kept.',6000);return true}}}
 const sp=$('#sp');if(sp)sp.hidden=false;toast('Storage is full. Use Backup & free space at the top to continue.',6000);return false}
 const dl=(n,t,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m||'text/markdown'}));a.download=n;a.click()};
@@ -127,7 +128,7 @@ $('#tabs').innerHTML=Object.keys(D.tm).map(x=>`<button class="${x==k?'':'g'}" da
 $('#tinfo').innerHTML=`<input id="tn" value="${esc(m.n)}" aria-label="Template name"><div class="fl" style="margin-top:8px">${DS.map((n,i)=>`<button class="${m.d.includes(i)?'':'g'}" data-day="${i}">${n}</button>`).join('')}</div><div style="color:var(--d);font-size:13px;margin:6px 0">Loads on the selected days. A tab loads your latest day on that template.</div><div class="fl"><button class="g" data-dup>Duplicate</button><button class="g x" data-rm>Delete template</button></div>`;
 $('#list').innerHTML=B.map((b,i)=>`${zh(B,i)}<div class="row" data-i="${i}"><input type="checkbox" data-f="done" aria-label="Done" ${L.done&&L.done[b.id]?'checked':''}><input class="tx" data-f="t" value="${esc(b.t)}"><div class="r2"><input type="time" data-f="s" data-p="${b.s}" value="${b.s}"><input type="time" data-f="e" data-p="${b.e}" value="${b.e}"><select data-f="g">${opts(b.g)}</select><button class="g" data-ins="${i}" aria-label="Add block after this">＋</button><button class="g x" data-del="${i}" aria-label="Delete">✕</button></div>${rvh(b,L,i)}</div>`).join('');
 $('#scope').innerHTML=`<div class="fl"><button class="g x" data-scope="reset">Reset day</button><button class="g x" data-scope="save">Save as default template</button></div><p class="h" style="margin:6px 0 4px">Edits apply to this day only. Reset day reloads the template's blocks. New days start from your latest day on the same template.</p>`;
-stat();fillRv()}
+stat();fillRv();showUndo()}
 $('#tabs').onclick=e=>{const d=e.target.dataset;if(d.tab){const L=lg(),x=d.tab;if(x==cur())return;const go=()=>{L.tpl=x;L.ov=(carry(x)||D.tpl[x]).map(b=>({...b,r:[...rl(b)]}));L.ovk=x;L.ed=0;delete L.zr;chainSleep();syncRv();save();draw()};used(L)?twice('ut'+x,go):go()}else if('new' in d){const k='t'+uid(),L=lg();D.tpl[k]=blocks().map(b=>({...b,r:[...rl(b)]}));D.tm[k]={n:'New template',d:[]};L.tpl=k;L.ovk=k;save();draw();toast('Template created from this day')}};
 $('#tinfo').oninput=e=>{if(e.target.id!='tn')return;const k=cur();D.tm[k].n=e.target.value;const b=$('[data-tab="'+k+'"]');if(b)b.textContent=e.target.value;save()};
 $('#tinfo').onclick=e=>{const d=e.target.dataset,k=cur(),m=D.tm[k];
@@ -175,15 +176,17 @@ const ln=B.filter(b=>all||(L.done&&L.done[b.id])).map(b=>{const bv=(L.bv||{})[b.
 if(ln.length)out+='## '+fd(d)+'\n'+ln.join('\n')+'\n\n'}return out}
 $('#pdl').onclick=()=>{const sc=$('#ps').value,t=pmd(sc,$('#pall').checked);if(!t)return toast('Nothing to download for this period');dl('time-zone-planner-'+(sc=='y'?day.slice(0,4):sc=='m'?day.slice(0,7):day)+'.md',t);toast('Downloaded')};
 $('#pcl').onclick=e=>{const sc=$('#ps').value,ds=Object.keys(D.log).filter(d=>inSc(d,sc));if(!ds.length)return toast('Nothing to clear');
-twice('pc'+sc,()=>{ds.forEach(d=>delete D.log[d]);save();drawRv();draw();toast('Cleared '+ds.length+' day(s)')},'Clear '+ds.length+' day(s) of '+(sc=='y'?'the year':sc=='m'?'the month':'this day')+'? Tap again');if(arm)e.target.classList.add('arm')};
+twice('pc'+sc,()=>{snapUndo();ds.forEach(d=>delete D.log[d]);save();drawRv();draw();toast('Cleared '+ds.length+' day(s). Undo is under Backup & share.',5000)},'Clear '+ds.length+' day(s) of '+(sc=='y'?'the year':sc=='m'?'the month':'this day')+'? Tap again');if(arm)e.target.classList.add('arm')};
+const showUndo=()=>{let u=false;try{u=!!localStorage.getItem('tz_undo')}catch(e){}$('#iu').hidden=!u};
+$('#iu').onclick=e=>twice('iu',()=>{try{D=JSON.parse(localStorage.getItem('tz_undo'));localStorage.removeItem('tz_undo');save();migR();drawRv();draw();toast('Restored the data from before the last replace or clear',5000)}catch(x){toast('Nothing to undo')}},'Restore the data from before the last replace or clear? Tap again');
 let mode='merge';
 function imp(o){if(!o||typeof o!='object'||!o.tpl||!o.tm)return toast('Not a Time Zones file');
-if(mode=='replace'){D={tags:o.tags||D.tags,log:o.log||{},tpl:o.tpl,tm:o.tm,rvf:o.rvf||D.rvf}}
+snapUndo();if(mode=='replace'){dl('time-zone-before-replace-'+iso(new Date())+'.json',JSON.stringify(D,null,1),'application/json');D={tags:o.tags||D.tags,log:(o.log&&Object.keys(o.log).length)?o.log:D.log,tpl:o.tpl,tm:o.tm,rvf:o.rvf||D.rvf}}
 else{D.tags=[...new Set([...D.tags,...(o.tags||[])])];(o.rvf||[]).forEach(x=>{if(!D.rvf.some(y=>y.n==x.n))D.rvf.push(x)});for(const k in o.tpl){const nm=(o.tm[k]||{}).n,ex=nm&&Object.keys(D.tm).find(x=>D.tm[x].n==nm);if(ex){D.tpl[ex]=o.tpl[k];continue}const n=D.tpl[k]?k+'-'+uid():k;D.tpl[n]=o.tpl[k];D.tm[n]=o.tm[k]||{n:k,d:[]}}for(const d in o.log||{})if(!D.log[d])D.log[d]=o.log[d]}
 migR();migVd();drawRv();draw();toast('Imported')}
 $('#ex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));a.download='my-time-zones.json';a.click();toast('Exported')};
 $('#im').onclick=()=>{mode='merge';$('#fi').click()};
-$('#ir').onclick=()=>twice('ir',()=>{mode='replace';$('#fi').click()});
+$('#ir').onclick=()=>twice('ir',()=>{mode='replace';$('#fi').click()},'Replace templates and settings with the file? A backup downloads first. Tap again');
 $('#fi').onchange=e=>{const fl=e.target.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>{try{imp(JSON.parse(r.result))}catch(x){toast('Could not read that file')}};r.readAsText(fl);e.target.value=''};
 R.today=()=>{drawRv();draw()};migR();migVd();drawRv();draw();
 })();
