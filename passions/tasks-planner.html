@@ -161,6 +161,9 @@
   .tag-chip{display:inline-flex;align-items:center;gap:2px;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:3px 4px 3px 10px;font-size:12px;margin:8px 6px 0 0;}
   .tag-chip button{background:none;border:none;color:var(--sub);cursor:pointer;width:22px;height:22px;border-radius:50%;}
   .tag-chip button.confirm{background:var(--coral);color:#fff;}
+  .tag-pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+  .pick-chip{background:var(--card2);border:1px solid var(--border);color:var(--sub);border-radius:16px;padding:5px 12px;font-size:12px;cursor:pointer;}
+  .pick-chip.on{border-color:var(--mint);color:var(--mint);background:rgba(167,232,197,0.12);}
   .badge-tag{font-size:10px;padding:2px 7px;border-radius:20px;border:1px solid var(--mint);color:var(--mint);}
   .nx{display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--mint);margin-top:4px;word-break:break-word;cursor:pointer;}
   .nx input{accent-color:#a7e8c5;margin:2px 0 0;flex:none;}
@@ -240,9 +243,9 @@
         <option value="medium" selected>Medium</option>
         <option value="high">High</option>
       </select>
-      <select id="taskTag"></select>
       <button type="button" id="tagToggle" aria-label="Manage tags">🏷</button>
     </div>
+    <div id="tagPick" class="tag-pick"></div>
     <div id="tagPanel">
       <div class="tag-row"><input type="text" id="tagInput" placeholder="New tag" autocomplete="off"><button type="button" id="tagSave">Add</button></div>
       <div id="tagChips"></div>
@@ -344,6 +347,8 @@
           Object.keys(parsed.days).forEach(function(k){ parsed.days[k].forEach(function(t){
             if(!t.nextItems){ t.nextItems = (t.next||"").split("\n").map(function(x){ return x.trim(); }).filter(Boolean).map(function(x){ return { text:x, done:false }; }); }
             delete t.next;
+            if(!Array.isArray(t.tags)){ t.tags = t.tag ? [t.tag] : []; }
+            delete t.tag;
           }); });
           return parsed;
         }
@@ -477,7 +482,7 @@
             (t.remind ? '<span class="badge-remind">🔔</span>' : '')+
             (t.repeat ? '<span class="badge-remind">🔁 '+t.repeat+'</span>' : '')+
             (t.effort ? '<span class="badge-time">⏱ '+fmtEffort(t.effort)+'</span>' : '')+
-            (t.tag ? '<span class="badge-tag">'+esc(t.tag)+'</span>' : '')+
+            (t.tags||[]).map(function(g){ return '<span class="badge-tag">'+esc(g)+'</span>'; }).join("")+
             (showDate ? '<span class="badge-time">'+formatDateLabel(dk)+'</span>' : '')+
             (t.origDate && t.origDate !== dk ? '<span class="badge-time">↩ from '+formatDateLabel(t.origDate)+'</span>' : '')+
           '</div>'+
@@ -514,7 +519,7 @@
     taskRemind.checked = false;
     taskNotes.value = "";
     taskNext.value = "";
-    taskTag.value = "";
+    pickedTags = []; renderTagPick();
     editingId = null;
     editingDate = null;
     submitBtn.textContent = "Add task";
@@ -572,7 +577,7 @@
       var existing = srcArr.find(function(t){ return t.id === editingId; });
       var updated = {
         id: editingId, title:title, time:taskTime.value, priority:taskPriority.value,
-        notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, nextItems:buildItems(existing), tag:taskTag.value,
+        notes:taskNotes.value.trim(), done: existing ? existing.done : false, remind:remind, nextItems:buildItems(existing), tags:pickedTags.slice(),
         repeat:taskRepeat.value, nextId: existing ? existing.nextId : "", nextDate: existing ? existing.nextDate : "", origDate: existing ? existing.origDate : "", effort:getEffortForm()
       };
       setTasksForDate(editingDate, srcArr.filter(function(t){ return t.id !== editingId; }));
@@ -582,7 +587,7 @@
       showToast(targetDate === editingDate ? "Task updated" : "Moved to " + formatDateLabel(targetDate));
     } else {
       var arr = getTasksForDate(targetDate).slice();
-      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, nextItems:buildItems(null), tag:taskTag.value, repeat:taskRepeat.value, effort:getEffortForm() });
+      arr.push({ id: uid(), title:title, time:taskTime.value, priority:taskPriority.value, notes:taskNotes.value.trim(), done:false, remind:remind, nextItems:buildItems(null), tags:pickedTags.slice(), repeat:taskRepeat.value, effort:getEffortForm() });
       setTasksForDate(targetDate, arr);
       showToast(targetDate === state.activeDate ? "Task added" : "Added to " + formatDateLabel(targetDate));
     }
@@ -676,7 +681,7 @@
       taskTitle.value = t.title;
       taskDate.value = rowDate;
       taskNext.value = (t.nextItems||[]).map(function(x){ return x.text; }).join("\n");
-      taskTag.value = t.tag || "";
+      pickedTags = (t.tags||[]).slice(); renderTagPick();
       taskTime.value = t.time || "";
       taskPriority.value = t.priority;
       taskRemind.checked = !!t.remind;
@@ -765,35 +770,45 @@
 
   // ---- Tags (user managed) ----
   var taskNext = document.getElementById("taskNext");
-  var taskTag = document.getElementById("taskTag");
+  var pickedTags = [];
+  var tagPick = document.getElementById("tagPick");
   var tagPanel = document.getElementById("tagPanel");
   var tagInput = document.getElementById("tagInput");
   var tagSaveBtn = document.getElementById("tagSave");
   var tagChips = document.getElementById("tagChips");
   var tagEditing = null, tagDeleteArm = null;
   function renderTags(){
-    var cur = taskTag.value;
-    taskTag.innerHTML = '<option value="">No tag</option>' + state.tags.map(function(t){ return '<option value="'+esc(t)+'">'+esc(t)+'</option>'; }).join("");
-    taskTag.value = cur;
+    renderTagPick();
     tagChips.innerHTML = state.tags.map(function(t){
       var arm = tagDeleteArm === t;
       return '<span class="tag-chip">'+esc(t)+'<button type="button" data-tact="rename" data-tag="'+esc(t)+'">✎</button><button type="button" class="'+(arm?'confirm':'')+'" data-tact="del" data-tag="'+esc(t)+'">'+(arm?'✓':'✕')+'</button></span>';
     }).join("") || '<div class="ov-empty">No tags yet</div>';
   }
+  function renderTagPick(){
+    pickedTags = pickedTags.filter(function(g){ return state.tags.indexOf(g) > -1; });
+    tagPick.innerHTML = state.tags.map(function(g){
+      return '<button type="button" class="pick-chip'+(pickedTags.indexOf(g) > -1 ? ' on' : '')+'" data-tag="'+esc(g)+'">'+esc(g)+'</button>';
+    }).join("");
+  }
+  tagPick.addEventListener("click", function(e){
+    var b = e.target.closest("[data-tag]"); if(!b) return;
+    var g = b.getAttribute("data-tag"), i = pickedTags.indexOf(g);
+    if(i > -1) pickedTags.splice(i, 1); else pickedTags.push(g);
+    renderTagPick();
+  });
   function tagReset(){ tagEditing = null; tagInput.value = ""; tagSaveBtn.textContent = "Add"; }
   function tagSave(){
     var n = tagInput.value.trim(); if(!n) return;
     if(state.tags.some(function(t){ return t.toLowerCase() === n.toLowerCase() && t !== tagEditing; })){ showToast("Tag already exists"); return; }
-    var cur = taskTag.value;
     if(tagEditing){
       var old = tagEditing;
       state.tags = state.tags.map(function(t){ return t === old ? n : t; });
-      Object.keys(state.days).forEach(function(k){ state.days[k].forEach(function(t){ if(t.tag === old) t.tag = n; }); });
+      Object.keys(state.days).forEach(function(k){ state.days[k].forEach(function(t){ t.tags = (t.tags||[]).map(function(g){ return g === old ? n : g; }); }); });
       if(state.open["tag:"+old]){ state.open["tag:"+n] = true; delete state.open["tag:"+old]; }
-      if(cur === old) cur = n;
+      pickedTags = pickedTags.map(function(g){ return g === old ? n : g; });
       showToast("Tag renamed");
     } else { state.tags.push(n); showToast("Tag added"); }
-    tagReset(); saveState(); renderTags(); taskTag.value = cur; renderList();
+    tagReset(); saveState(); renderTags(); renderList();
   }
   document.getElementById("tagToggle").addEventListener("click", function(){ tagPanel.classList.toggle("open"); });
   tagSaveBtn.addEventListener("click", tagSave);
@@ -805,7 +820,7 @@
       tagEditing = name; tagInput.value = name; tagSaveBtn.textContent = "Save"; tagInput.focus();
     } else if(tagDeleteArm === name){
       state.tags = state.tags.filter(function(t){ return t !== name; });
-      Object.keys(state.days).forEach(function(k){ state.days[k].forEach(function(t){ if(t.tag === name) t.tag = ""; }); });
+      Object.keys(state.days).forEach(function(k){ state.days[k].forEach(function(t){ t.tags = (t.tags||[]).filter(function(g){ return g !== name; }); }); });
       delete state.open["tag:"+name];
       if(tagEditing === name) tagReset();
       tagDeleteArm = null; saveState(); renderTags(); renderList(); showToast("Tag deleted");
@@ -841,7 +856,11 @@
     renderSearch();
     var items = allPending(), ts = todayStr(), empty = '<div class="ov-empty">No pending tasks 🎉</div>';
     var byTag = {}, order = state.tags.concat([""]);
-    items.forEach(function(x){ var k = state.tags.indexOf(x.t.tag) > -1 ? x.t.tag : ""; (byTag[k] = byTag[k] || []).push(x); });
+    items.forEach(function(x){
+      var ks = (x.t.tags||[]).filter(function(g){ return state.tags.indexOf(g) > -1; });
+      if(!ks.length) ks = [""];
+      ks.forEach(function(k){ (byTag[k] = byTag[k] || []).push(x); });
+    });
     if(state.sort === "priority") Object.keys(byTag).forEach(function(k){
       byTag[k].sort(function(a,b){ return (PRI[a.t.priority]-PRI[b.t.priority]) || (a.dk<b.dk?-1:a.dk>b.dk?1:0); });
     });
@@ -995,7 +1014,7 @@
     var out = [];
     Object.keys(state.days).sort().forEach(function(dk){
       state.days[dk].forEach(function(t){
-        var hay = [t.title, t.notes, t.tag].concat((t.nextItems||[]).map(function(x){ return x.text; })).join(" ").toLowerCase();
+        var hay = [t.title, t.notes, (t.tags||[]).join(" ")].concat((t.nextItems||[]).map(function(x){ return x.text; })).join(" ").toLowerCase();
         if(hay.indexOf(q) > -1) out.push({ t:t, dk:dk });
       });
     });
