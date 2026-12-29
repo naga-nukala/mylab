@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read It Later</title>
+<style>
+:root{color-scheme:dark;--bg:#111418;--card:#1a1f25;--line:#2c343d;--text:#e8ecef;--mute:#93a0ac;--mint:#a7e8c5;--coral:#ff8c70}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:16px}
+h1{font-size:24px;margin:8px 0;color:var(--mint)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+input[type=text],input[type=search],#box{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;margin-bottom:8px}
+#box{min-height:110px;max-height:300px;overflow:auto}
+#box:empty::before{content:"Paste the article here";color:var(--mute)}
+button,.btn{background:none;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:7px 12px;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+.primary{background:var(--mint);border-color:var(--mint);color:#0d2418;font-weight:600}
+.danger{color:var(--coral)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mute,small{color:var(--mute)}
+.stats{display:flex;gap:24px}.stats b{display:block;font-size:22px;color:var(--mint)}
+.item h3{margin:0 0 2px;font-size:17px;cursor:pointer;overflow-wrap:anywhere}
+.item.read h3{color:var(--mute);font-weight:400}
+.body{font:19px/1.7 Georgia,serif;overflow-wrap:anywhere}
+.body img{max-width:100%;height:auto}
+.body a,a{color:var(--mint)}
+.body pre,.body table{display:block;overflow-x:auto;font-size:14px}
+.body td,.body th{border:1px solid var(--line);padding:4px 8px}
+.body blockquote{margin:0;padding-left:14px;border-left:3px solid var(--coral)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--coral);color:#2a0d06;padding:8px 14px;border-radius:8px;display:none;max-width:90%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>Read It Later</h1>
+  <div class="card stats" id="stats"></div>
+
+  <div class="card">
+    <input type="text" id="title" placeholder="Title (optional)">
+    <input type="text" id="url" placeholder="Source link (optional)">
+    <div id="box" contenteditable="true"></div>
+    <div class="row">
+      <button class="primary" id="save">Save article</button>
+      <label class="btn">Open .html file<input type="file" id="file" accept=".html,.htm" hidden></label>
+      <button id="clear">Clear</button>
+      <label><input type="checkbox" id="imgs"> Keep images</label>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary>Save from any website in one click</summary>
+    <p>Drag this button to your bookmarks bar: <a class="btn" id="mark">📑 Read later</a></p>
+    <p class="mute">On an article, click the bookmark, then tap Save article here. Select text first to save only that part. On a phone, bookmark any page, then replace its address with the copied code.</p>
+    <button id="copy">Copy bookmarklet code</button>
+    <p class="mute">Some sites block bookmarklets. For those, copy the text and paste it above.</p>
+  </details>
+
+  <input type="search" id="q" placeholder="Search saved articles">
+  <div id="list"></div>
+  <div class="row">
+    <button id="export">Export backup</button>
+    <label class="btn">Import backup<input type="file" id="import" accept=".json" hidden></label>
+  </div>
+</section>
+
+<article id="reader" hidden>
+  <div class="row"><button id="back">← Back</button><button id="toggle"></button></div>
+  <h1 id="rTitle"></h1>
+  <small id="rMeta"></small>
+  <div class="body" id="rBody"></div>
+</article>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const KEY='as_readitlater_v1', OPT='as_readitlater_opts';
+const $=id=>document.getElementById(id);
+let items=[], editId=null, openId=null, armed=null;
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+try{$('imgs').checked=localStorage.getItem(OPT)!=='false'}catch(e){$('imgs').checked=true}
+
+const DROP='script,style,noscript,template,iframe,object,embed,svg,canvas,video,audio,form,input,button,select,textarea,nav,aside,footer,dialog,link,meta,title,ins';
+const KEEP=new Set('p h1 h2 h3 h4 h5 h6 ul ol li blockquote pre code em strong b i a img figure figcaption table thead tbody tr th td br hr sup sub div'.split(' '));
+const JUNK=/(^|[-_ ])(ad|ads|adsbygoogle|advert\w*|promo\w*|sponsor\w*|share|sharing|social|comments?|related|newsletter|subscribe|cookie|popup|sidebar|outbrain|taboola)([-_ ]|$)/i;
+
+function safeUrl(v,base){
+  try{const u=new URL(v,base||undefined);return /^https?:$/.test(u.protocol)?u.href:''}catch(e){return ''}
+}
+// Rebuilds the HTML from an allow-list, so no scripts, ads or trackers survive
+function clean(html,base){
+  const src=new DOMParser().parseFromString(html,'text/html').body;
+  src.querySelectorAll(DROP).forEach(n=>n.remove());
+  const walk=(from,to)=>from.childNodes.forEach(n=>{
+    if(n.nodeType===3){to.append(n.textContent);return}
+    if(n.nodeType!==1)return;
+    let tag=n.localName;
+    if(!['article','main'].includes(tag)&&JUNK.test((n.getAttribute('class')||'')+' '+n.id))return;
+    if(tag==='section'||tag==='header')tag='div';
+    if(!KEEP.has(tag)){walk(n,to);return}
+    const el=document.createElement(tag);
+    if(tag==='img'){
+      const s=safeUrl(n.getAttribute('data-src')||n.getAttribute('src')||'',base);
+      if(!$('imgs').checked||!s||+n.getAttribute('width')===1)return;
+      el.referrerPolicy='no-referrer';el.loading='lazy';el.alt=n.alt;el.src=s;
+    }
+    if(tag==='a'){
+      const h=safeUrl(n.getAttribute('href')||'',base);
+      if(h){el.href=h;el.target='_blank';el.rel='noopener noreferrer'}
+    }
+    walk(n,el);
+    if(['img','br','hr','td','th'].includes(tag)||el.textContent.trim()||el.querySelector('img'))to.append(el);
+  });
+  const out=document.createElement('div');walk(src,out);
+  return out;
+}
+
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2500)}
+function store(next){
+  try{localStorage.setItem(KEY,JSON.stringify(next));items=next;return true}
+  catch(e){toast('Storage is full. Delete old articles or turn off images.');return false}
+}
+function date(ts){
+  const d=new Date(ts),n=d.getDate();
+  const s=n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th';
+  return `${n}${s} ${d.toLocaleString('en-GB',{month:'short'})} ${d.getFullYear()}`;
+}
+const host=u=>{try{return new URL(u).hostname.replace('www.','')}catch(e){return ''}};
+const meta=i=>[date(i.ts),`${i.mins} min read`,host(i.url)].filter(Boolean).join(' | ');
+function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;return e}
+
+function render(){
+  const unread=items.filter(i=>!i.read);
+  $('stats').replaceChildren(...[['Saved',items.length],['Unread',unread.length],['Minutes to read',unread.reduce((a,i)=>a+i.mins,0)]].map(([l,v])=>{
+    const d=node('div',l,'mute');d.prepend(node('b',v.toLocaleString('en-IN')));return d;
+  }));
+  const q=$('q').value.toLowerCase();
+  const shown=items.filter(i=>(i.title+' '+i.url+' '+i.text).toLowerCase().includes(q));
+  $('list').replaceChildren(...shown.map(i=>{
+    const c=node('div','','card item'+(i.read?' read':''));c.dataset.id=i.id;
+    const h=node('h3',i.title);h.dataset.act='open';h.tabIndex=0;
+    const r=node('div','','row');
+    [['open','Read'],['edit','Edit'],['del','Delete']].forEach(([a,l])=>{const b=node('button',l,a==='del'?'danger':'');b.dataset.act=a;r.append(b)});
+    c.append(h,node('small',meta(i)),r);return c;
+  }));
+  if(!shown.length)$('list').append(node('p',items.length?'No articles match your search.':'Nothing saved yet. Paste an article above and save it.','mute'));
+}
+
+function resetForm(){editId=null;$('title').value=$('url').value='';$('box').replaceChildren();$('save').textContent='Save article'}
+function load(html,title,url){
+  $('box').replaceChildren(...clean(html,url).childNodes);
+  if(title)$('title').value=title;
+  if(url)$('url').value=url;
+}
+function show(id){
+  openId=id;const i=items.find(x=>x.id===id);
+  $('home').hidden=!!i;$('reader').hidden=!i;
+  if(!i){render();return}
+  $('rTitle').textContent=i.title;$('rMeta').textContent=meta(i);
+  if(safeUrl(i.url)){const a=node('a',' Original');a.href=safeUrl(i.url);a.target='_blank';a.rel='noopener noreferrer';$('rMeta').append(' | ',a)}
+  $('rBody').replaceChildren(...clean(i.html,i.url).childNodes);
+  $('toggle').textContent=i.read?'Mark as unread':'Mark as read';
+  scrollTo(0,0);
+}
+
+$('save').onclick=()=>{
+  const url=safeUrl($('url').value.trim());
+  const body=clean($('box').innerHTML,url), text=body.textContent.replace(/\s+/g,' ').trim();
+  if(!text){toast('Paste or open an article first.');return}
+  const old=items.find(i=>i.id===editId);
+  const item={id:old?old.id:Date.now(),ts:old?old.ts:Date.now(),read:old?old.read:false,url,
+    title:$('title').value.trim()||body.querySelector('h1,h2')?.textContent.trim()||text.slice(0,60),
+    html:body.innerHTML,text,mins:Math.max(1,Math.round(text.split(' ').length/220))};
+  if(store(old?items.map(i=>i.id===old.id?item:i):[item,...items])){resetForm();render();toast('Article saved')}
+};
+$('box').addEventListener('paste',e=>{
+  const html=e.clipboardData.getData('text/html');
+  if(!html)return;
+  e.preventDefault();
+  $('box').append(...clean(html,$('url').value).childNodes);
+});
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const raw=await f.text(), d=new DOMParser().parseFromString(raw,'text/html');
+  const main=d.querySelector('article,main,[role=main]')||d.body;
+  load(main.innerHTML,d.title||f.name);e.target.value='';
+};
+$('clear').onclick=resetForm;
+$('imgs').onchange=()=>{try{localStorage.setItem(OPT,String($('imgs').checked))}catch(e){}};
+$('q').oninput=render;
+$('list').onclick=e=>{
+  const act=e.target.dataset.act;if(!act)return;
+  const id=+e.target.closest('[data-id]').dataset.id, i=items.find(x=>x.id===id);
+  if(act==='open')show(id);
+  if(act==='edit'){resetForm();editId=id;load(i.html,i.title,i.url);$('save').textContent='Update article';scrollTo(0,0)}
+  if(act==='del'){
+    if(armed!==id){armed=id;e.target.textContent='Tap again to delete';setTimeout(()=>{armed=null;render()},2500);return}
+    armed=null;if(store(items.filter(x=>x.id!==id))){if(editId===id)resetForm();render();toast('Article deleted')}
+  }
+};
+$('list').onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='H3')e.target.click()};
+$('back').onclick=()=>show(null);
+$('toggle').onclick=()=>{if(store(items.map(i=>i.id===openId?{...i,read:!i.read}:i)))show(openId)};
+
+$('export').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));
+  a.download='readitlater-backup.json';a.click();URL.revokeObjectURL(a.href);
+};
+$('import').onchange=async e=>{
+  try{
+    const data=JSON.parse(await e.target.files[0].text());
+    const have=new Set(items.map(i=>i.id));
+    const add=data.filter(i=>Number.isFinite(i.id)&&!have.has(i.id)&&typeof i.html==='string'&&typeof i.title==='string'&&typeof i.text==='string');
+    if(store([...items,...add])){render();toast(`${add.length} articles imported`)}
+  }catch(x){toast('That file is not a Read It Later backup.')}
+  e.target.value='';
+};
+
+// Bookmarklet: runs on the article's page and hands the content to this tool
+const app=location.href.split('#')[0];
+const target=location.origin==='null'?'*':location.origin;
+function grab(app,target){
+  const s=getSelection();let h;
+  if(s&&!s.isCollapsed){const d=document.createElement('div');d.append(s.getRangeAt(0).cloneContents());h=d.innerHTML}
+  else{const all=[...document.querySelectorAll('article,main,[role=main]')].sort((a,b)=>b.textContent.length-a.textContent.length);h=(all[0]||document.body).innerHTML}
+  const w=open(app+'#clip');
+  addEventListener('message',function f(e){
+    if(e.source!==w||e.data!=='ril-ready')return;
+    w.postMessage({ril:1,title:document.title,url:location.href,html:h},target);
+    removeEventListener('message',f);
+  });
+}
+const code='javascript:'+encodeURIComponent(`(${grab})(${JSON.stringify(app)},${JSON.stringify(target)})`);
+$('mark').href=code;
+$('mark').onclick=e=>{e.preventDefault();toast('Drag this to your bookmarks bar.')};
+$('copy').onclick=()=>navigator.clipboard.writeText(code).then(()=>toast('Code copied'),()=>toast('Could not copy. Long-press the button above instead.'));
+addEventListener('message',e=>{
+  if(!opener||e.source!==opener||!e.data||e.data.ril!==1)return;
+  resetForm();load(String(e.data.html),String(e.data.title),String(e.data.url));
+  toast('Article loaded. Tap Save article.');
+});
+if(location.hash==='#clip'&&opener){opener.postMessage('ril-ready','*');history.replaceState(null,'',app)}
+
+render();
+</script>
+</body>
+</html>

@@ -121,9 +121,10 @@ details form{margin-top:10px}
       <form onsubmit="return false">
         <label>Cycle length (days)<input type="number" id="dc" min="20" max="45"></label>
         <label>Period length (days)<input type="number" id="dp" min="1" max="10"></label>
+        <label>Ovulation to next period (days)<input type="number" id="dl" min="10" max="18"></label>
       </form>
       <label style="margin-top:10px;display:flex;gap:8px;align-items:center;color:var(--tx);font-size:14px"><input type="checkbox" id="fx"> Always use these values (ignore my history)</label>
-      <p class="note">Unchecked: these are used only until you log two periods, then your own average is used. Check it to match another app, e.g. 31 days if that app predicts a 31-day cycle.</p>
+      <p class="note">Unchecked: these are used only until you log two periods, then your own average is used. Check it to match another app, e.g. 31 days if that app predicts a 31-day cycle. "Ovulation to next period" is 14 by default; set 15 to move ovulation and the fertile window one day earlier without moving the predicted period.</p>
     </details>
   </div>
 
@@ -135,10 +136,10 @@ details form{margin-top:10px}
 (function(){
 'use strict';
 var KEY='as_menstrual_v1', MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-var S={entries:[],defCycle:28,defPeriod:5,fixed:'false',sex:[]}, sxd={condom:'yes',orgasm:'no'}, sxOpen=false, editId=null, armId=null, armT=null, sel=null, view=null, C=null;
+var S={entries:[],defCycle:28,defPeriod:5,fixed:'false',sex:[],luteal:14}, sxd={condom:'yes',orgasm:'no'}, sxOpen=false, editId=null, armId=null, armT=null, sel=null, view=null, C=null;
 var $=function(i){return document.getElementById(i)};
 
-function load(){try{var r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&Array.isArray(r.entries)){S.entries=r.entries;S.defCycle=+r.defCycle||28;S.defPeriod=+r.defPeriod||5;S.fixed=r.fixed==='true'?'true':'false';S.sex=Array.isArray(r.sex)?r.sex:[]}}catch(e){}}
+function load(){try{var r=JSON.parse(localStorage.getItem(KEY)||'null');if(r&&Array.isArray(r.entries)){S.entries=r.entries;S.defCycle=+r.defCycle||28;S.defPeriod=+r.defPeriod||5;S.fixed=r.fixed==='true'?'true':'false';S.sex=Array.isArray(r.sex)?r.sex:[];S.luteal=+r.luteal||14}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function dn(s){var p=s.split('-').map(Number);return Date.UTC(p[0],p[1]-1,p[2])/864e5}
 function iso(n){return new Date(n*864e5).toISOString().slice(0,10)}
@@ -159,7 +160,7 @@ function compute(){
     cy.push({id:e.id,s:e.s,pl:(e.e!=null&&e.e>=e.s)?e.e-e.s+1:ap,nx:nx,act:true,last:k===es.length-1,gap:k<es.length-1?nx-e.s:null});
   });
   if(es.length){var p=cy[cy.length-1];for(i=0;i<4;i++){var s=p.nx;p={s:s,pl:ap,nx:s+ac,act:false};cy.push(p)}}
-  cy.forEach(function(c){c.ov=c.nx-14;c.fs=c.ov-5;c.fe=c.ov+1});
+  cy.forEach(function(c){c.ov=c.nx-S.luteal;c.fs=c.ov-5;c.fe=c.ov+1});
   return{cy:cy,ac:ac,ap:ap,n:es.length};
 }
 function info(n){
@@ -291,15 +292,15 @@ $('f').addEventListener('submit',function(ev){
     var d=new Date(dn(s)*864e5);view={y:d.getUTCFullYear(),m:d.getUTCMonth()};renderAll()}
 });
 $('fx').addEventListener('change',function(){S.fixed=this.checked?'true':'false';save();renderAll()});
-['dc','dp'].forEach(function(id){$(id).addEventListener('input',function(){
+['dc','dp','dl'].forEach(function(id){$(id).addEventListener('input',function(){
   var v=+this.value;if(!v)return;
-  if(id==='dc')S.defCycle=Math.min(45,Math.max(20,v));else S.defPeriod=Math.min(10,Math.max(1,v));
+  if(id==='dc')S.defCycle=Math.min(45,Math.max(20,v));else if(id==='dp')S.defPeriod=Math.min(10,Math.max(1,v));else S.luteal=Math.min(18,Math.max(10,v));
   save();C=compute();renderSum();renderCal();renderDet()})});
 
 document.addEventListener('toggle',function(e){if(e.target.id==='sxbox')sxOpen=e.target.open},true);
 load();
 var t0=new Date();view={y:t0.getFullYear(),m:t0.getMonth()};sel=today();loadDraft();
-$('fx').checked=S.fixed==='true';$('dc').value=S.defCycle;$('dp').value=S.defPeriod;
+$('fx').checked=S.fixed==='true';$('dl').value=S.luteal;$('dc').value=S.defCycle;$('dp').value=S.defPeriod;
 renderAll();
 })();
 </script>
