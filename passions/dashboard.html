@@ -31,6 +31,12 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
 .detail{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .detail ul{padding-left:17px;margin:5px 0}
 .detail li{margin:3px 0}
+.metric-list{display:grid;gap:8px;margin-top:12px}
+.metric-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:7px;border-bottom:1px solid var(--line);font-size:12px}
+.metric-row:last-child{padding-bottom:0;border-bottom:0}
+.metric-name{color:var(--muted)}
+.metric-value{text-align:right;font-weight:700}
+.metric-value small{display:block;color:var(--muted);font-size:10px;font-weight:400}
 .tile-action{margin-top:auto;padding-top:12px;font-size:12px;text-decoration:none}
 .tile-action:hover{text-decoration:underline}
 .empty{color:var(--muted);font-size:13px;margin:12px 0 4px}
@@ -63,6 +69,8 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
   <h2 class="section-title">Money</h2>
   <section class="grid" id="moneyTiles" aria-live="polite"></section>
   <div class="summary" id="moneySummary" hidden></div>
+  <h2 class="section-title">Backup &amp; vehicle</h2>
+  <section class="grid" id="trackingTiles" aria-live="polite"></section>
 </main>
 <script>
 (() => {
@@ -77,6 +85,8 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
     sim: '../money/sim-tracker.html',
     grocery: '../money/grocery-bills.html',
     investments: '../money/micro-investment-tracker.html',
+    backup: 'backup.html',
+    petrol: '../money/petrol-tracker.html',
     books: 'books.html',
     ideas: 'quick-ideas.html'
   };
@@ -138,6 +148,10 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
   }
   function money(value) {
     return '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  }
+  function displayDate(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function hours(value) {
     return (Math.round(Number(value || 0) * 100) / 100).toLocaleString('en-IN') + 'h';
@@ -204,8 +218,14 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
     const taskDays = taskStore.value && taskStore.value.days && typeof taskStore.value.days === 'object' && !Array.isArray(taskStore.value.days) ? taskStore.value.days : {};
     const taskError = taskStore.error || (taskStore.hasData && (!taskStore.value || !taskStore.value.days || typeof taskStore.value.days !== 'object' || Array.isArray(taskStore.value.days)) ? 'Saved tracker data has an unexpected format.' : '');
     const pendingTasks = Object.keys(taskDays).filter(date => inRange(date, range)).reduce((all, date) => {
-      return all.concat((Array.isArray(taskDays[date]) ? taskDays[date] : []).filter(task => task && !task.done));
+      return all.concat((Array.isArray(taskDays[date]) ? taskDays[date] : [])
+        .filter(task => task && !task.done)
+        .map(task => ({ ...task, date })));
     }, []);
+    const taskList = pendingTasks.slice(0, 5);
+    const taskDetail = taskList.length
+      ? `<ul>${taskList.map(task => `<li>${period === 'day' ? '' : `<span class="metric-name">${esc(task.date)} · </span>`}${esc(task.title || 'Untitled task')}</li>`).join('')}</ul>${pendingTasks.length > taskList.length ? `<small>and ${pendingTasks.length - taskList.length} more</small>` : ''}`
+      : '';
 
     const tzStore = readStore('tz_v1', {});
     const tz = tzStore.value && typeof tzStore.value === 'object' ? tzStore.value : {};
@@ -285,24 +305,28 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
     const avgDetail = result => period === 'day'
       ? 'Logged for this day'
       : `${hours(result.total)} total · ${hours(result.activeDays ? result.total / result.activeDays : 0)} per logged day`;
-    const avgTile = (title, icon, result, source) => tile(
-      title, icon, result.anyLog ? hours(result.activeDays ? result.total / result.activeDays : result.total) : '',
-      avgDetail(result), source, result.anyLog ? '' : 'No hours logged for this tag in this period.', tzStore.error
-    );
+    const metricRow = (label, result, average) => {
+      if (!result.anyLog) return `<div class="metric-row"><span class="metric-name">${label}</span><span class="metric-value">No data</span></div>`;
+      const displayed = average && period !== 'day'
+        ? `${hours(result.total / result.activeDays)} avg<small>${hours(result.total)} total</small>`
+        : hours(result.total);
+      return `<div class="metric-row"><span class="metric-name">${label}</span><span class="metric-value">${displayed}</span></div>`;
+    };
+    const timeMetricsExist = passion.anyLog || relationships.anyLog || sleep.anyLog || office.anyLog || leaked.anyLog;
+    const timeMetricsMarkup = `<div class="metric-list">
+      ${metricRow('Passions · average', passion, true)}
+      ${metricRow('Relationships · average', relationships, true)}
+      ${metricRow('Sleep', sleep, false)}
+      ${metricRow('Office', office, false)}
+      ${metricRow('Leaked hours', leaked, false)}
+    </div>`;
     const life = [
       tile('Birthdays', '🎂', `${birthdays.length} birthday${birthdays.length === 1 ? '' : 's'}`, birthdayDetail, SOURCES.birthdays, birthdays.length ? '' : 'No birthday listed for this period.', dateErr),
-      tile('Pending Day Planner tasks', '✓', `${pendingTasks.length} pending`, '', SOURCES.tasks, taskStore.hasData ? '' : 'No planner data found yet.', taskError),
-      avgTile('Passions · average time', '✨', passion, SOURCES.timezone),
-      avgTile('Relationships · average time', '💛', relationships, SOURCES.timezone),
+      tile('Day Planner · pending tasks', '✓', `${pendingTasks.length} pending`, taskDetail, SOURCES.tasks, taskStore.hasData ? (pendingTasks.length ? '' : 'No pending tasks in this period.') : 'No planner data found yet.', taskError),
+      tile('Time Zone', '🕒', timeMetricsExist ? timeMetricsMarkup : '', '', SOURCES.timezone,
+        timeMetricsExist ? '' : 'No hours logged for these categories in this period. Update Time Zone to see metrics.', tzError),
       tile('Moments & learning', '💡', `${reviewEntries.length} note${reviewEntries.length === 1 ? '' : 's'}`, reviewDetail, SOURCES.timezone, reviewEntries.length ? '' : 'No Moments/Learn review entries found. Add review tags in Time Zone.', tzError),
       tile('Next menstrual cycle', '🌙', cycleText, 'Estimate from logged cycle starts.', SOURCES.cycle, cycleText ? '' : 'No cycle history found yet.', cycleError),
-      tile('Sleep & office hours', '🕒',
-        sleep.anyLog || office.anyLog ? `${hours(sleep.total)} sleep · ${hours(office.total)} office` : '',
-        `Selected period · ${period === 'day' ? 'day total' : 'hours total'}`, SOURCES.timezone,
-        sleep.anyLog || office.anyLog ? '' : 'No sleep or office hours logged in this period.', tzError),
-      tile('Leaked hours', '⏳', leaked.anyLog ? hours(leaked.total) : '',
-        'Uses Time Zone tags containing “leak” or “waste”.', SOURCES.timezone,
-        leaked.anyLog ? '' : 'No matching Time Zone tag or hours found. Add a leak/waste tag there.', tzError),
       tile('Currently reading', '📚',
         readingBooks.length ? readingBooks.slice(0, 2).map(book => esc(book.title)).join('<br>') : '',
         readingBooks.length ? 'Books tagged Reading, Currently Reading, or In Progress.' : '',
@@ -329,6 +353,27 @@ h1{font-size:clamp(23px,5vw,32px);line-height:1.15;margin:0}
         SOURCES.investments, investments.length ? '' : 'No investments in this period.', investmentError)
     ];
     $('moneyTiles').innerHTML = moneyTiles.join('');
+
+    const backupStore = readStore('as_backup_meta', null);
+    const backupMeta = backupStore.value && typeof backupStore.value === 'object' ? backupStore.value : null;
+    const backupDate = backupMeta && backupMeta.at ? displayDate(backupMeta.at) : '';
+    const backupError = backupStore.error || (backupStore.hasData && (!backupMeta || typeof backupMeta !== 'object') ? 'Saved backup status has an unexpected format.' : '');
+
+    const petrolStore = readStore('petrol_v1', {});
+    const petrolData = petrolStore.value && typeof petrolStore.value === 'object' ? petrolStore.value : null;
+    const petrolEntries = petrolData && Array.isArray(petrolData.entries) ? petrolData.entries : [];
+    const latestPetrol = petrolEntries.filter(entry => entry && typeof entry.date === 'string')
+      .slice().sort((a, b) => b.date.localeCompare(a.date) || (Number(b.reading) || 0) - (Number(a.reading) || 0))[0];
+    const petrolError = petrolStore.error || (petrolStore.hasData && (!petrolData || !Array.isArray(petrolData.entries)) ? 'Saved petrol data has an unexpected format.' : '');
+    const petrolDetails = latestPetrol
+      ? `${Number(latestPetrol.reading || 0).toLocaleString('en-IN')} km · ${money(latestPetrol.amount)}`
+      : '';
+    $('trackingTiles').innerHTML = [
+      tile('Last backup', '🗄️', backupDate, backupDate ? 'Backup recorded on this device.' : '',
+        SOURCES.backup, backupDate ? '' : 'No backup date recorded yet.', backupError),
+      tile('Last petrol fill', '⛽', latestPetrol ? displayDate(latestPetrol.date) : '', petrolDetails,
+        SOURCES.petrol, latestPetrol ? '' : 'No petrol fill-up recorded yet.', petrolError)
+    ].join('');
 
     const summary = $('moneySummary');
     summary.hidden = !moneyActivityExists && !moneySourceErrors;
