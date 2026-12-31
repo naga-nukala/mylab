@@ -72,6 +72,7 @@
   #cancelEdit{background:var(--card2);color:var(--sub);border:1px solid var(--border);border-radius:10px;padding:11px 14px;font-size:13px;cursor:pointer;}
 
   .filter-row{display:flex;align-items:center;gap:6px;margin:4px 0 10px;font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;}
+  .filter-row .q-chip{padding:6px 12px;border-radius:14px;font-size:12px;text-transform:none;letter-spacing:0;}
   .filter-row select{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:6px 10px;font-size:12px;text-transform:none;letter-spacing:0;}
   .group-label{font-size:11px;color:var(--sub);text-transform:uppercase;letter-spacing:.06em;margin:18px 4px 8px;}
 
@@ -153,7 +154,7 @@
       <input type="date" id="taskDate" aria-label="Due date">
       <button type="button" id="qChip" class="q-chip on" aria-pressed="true">⚡ Quick</button>
       <select id="taskRepeat" aria-label="Repeat">
-        <option value="">🔁 No repeat</option>
+        <option value="">Repeat</option>
         <option value="daily">Daily</option>
         <option value="weekdays">Weekdays</option>
         <option value="weekly">Weekly</option>
@@ -179,7 +180,7 @@
     </div>
   </form>
 
-  <div class="filter-row"><span>Filter</span><select id="fPlace" aria-label="Filter by place"></select><select id="fType" aria-label="Filter by type"></select></div>
+  <div class="filter-row"><span>Filter</span><select id="fPlace" aria-label="Filter by place"></select><select id="fType" aria-label="Filter by type"></select><button type="button" id="fQuick" class="q-chip" aria-pressed="false">⚡ Quick</button></div>
   <div id="listTasks"></div>
   <div id="emptyState"></div>
 
@@ -236,6 +237,7 @@
     if(!st.open) st.open = {};
     if(typeof st.fPlace !== "string") st.fPlace = "";
     if(typeof st.fType !== "string") st.fType = "";
+    st.fQuick = !!st.fQuick;
     if(st.places.indexOf(st.fPlace) < 0) st.fPlace = "";
     if(st.tags.indexOf(st.fType) < 0) st.fType = "";
     Object.keys(st.days).forEach(function(k){
@@ -266,7 +268,8 @@
   }
   function passes(t){
     return (!state.fPlace || t.place === state.fPlace) &&
-      (!state.fType || (t.tags||[]).indexOf(state.fType) > -1);
+      (!state.fType || (t.tags||[]).indexOf(state.fType) > -1) &&
+      (!state.fQuick || t.quick);
   }
 
   // ---------- elements ----------
@@ -276,7 +279,7 @@
   var submitBtn = $("submitBtn"), cancelEdit = $("cancelEdit"), toast = $("toast");
   var ovTag = $("ovTag"), ovFuture = $("ovFuture"), ovDone = $("ovDone"), ovDisc = $("ovDisc");
   var searchBox = $("searchBox"), searchResults = $("searchResults");
-  var fPlace = $("fPlace"), fType = $("fType");
+  var fPlace = $("fPlace"), fType = $("fType"), fQuick = $("fQuick");
   var deleteArm = null, editingId = null, editingDate = null, qOn = true;
 
   function showToast(msg){
@@ -332,9 +335,10 @@
   // ---------- render ----------
   function renderList(){
     var all = getTasksForDate(state.activeDate).filter(function(t){ return !t.discarded; });
-    var shown = all.filter(passes);
+    var filtering = state.fPlace || state.fType || state.fQuick;
+    var shown = all.filter(passes).filter(function(t){ return !(filtering && t.done); });
     listTasks.innerHTML = shown.map(function(t){ return renderRow(t, state.activeDate, false); }).join("");
-    emptyState.textContent = all.length ? "No tasks match the filters for this day." : "No tasks yet for this day. Add one above.";
+    emptyState.textContent = all.length ? "No pending tasks match the filters for this day." : "No tasks yet for this day. Add one above.";
     emptyState.style.display = shown.length ? "none" : "block";
     var done = all.filter(function(t){ return t.done; }).length;
     $("totalCount").textContent = all.length;
@@ -514,9 +518,11 @@
     fPlace.innerHTML = '<option value="">📍 All places</option>' + state.places.map(function(g){ return '<option value="'+esc(g)+'">📍 '+esc(g)+'</option>'; }).join("");
     fType.innerHTML = '<option value="">🏷 All types</option>' + state.tags.map(function(g){ return '<option value="'+esc(g)+'">🏷 '+esc(g)+'</option>'; }).join("");
     fPlace.value = state.fPlace; fType.value = state.fType;
+    fQuick.classList.toggle("on", state.fQuick); fQuick.setAttribute("aria-pressed", state.fQuick ? "true" : "false");
   }
   fPlace.addEventListener("change", function(){ state.fPlace = fPlace.value; saveState(); renderList(); });
   fType.addEventListener("change", function(){ state.fType = fType.value; saveState(); renderList(); });
+  fQuick.addEventListener("click", function(){ state.fQuick = !state.fQuick; saveState(); renderFilters(); renderList(); });
 
   // ---------- form ----------
   function setQ(on){ qOn = on; qChip.classList.toggle("on", on); qChip.setAttribute("aria-pressed", on ? "true" : "false"); }
